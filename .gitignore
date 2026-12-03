@@ -1,0 +1,32 @@
+# ROS 2 / colcon workspace artifacts
+build/
+install/
+log/
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# C++ / clangd
+.clangd/
+compile_commands.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# ROS 2 bags & temporary data
+*.bag
+*.db3
+*.mcap
+
+# OS
+.DS_Store
+Thumbs.db
