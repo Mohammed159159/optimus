@@ -23,6 +23,7 @@ __pycache__/
 venv/
 
 # ROS 2 bags & temporary data
+bags/
 *.bag
 *.db3
 *.mcap

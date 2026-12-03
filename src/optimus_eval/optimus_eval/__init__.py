@@ -18,4 +18,4 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 
-"""Pure-Python simulation evaluation utilities for Optimus AMR."""
+"""Centralized evaluation core and HUD helpers for Optimus AMR."""

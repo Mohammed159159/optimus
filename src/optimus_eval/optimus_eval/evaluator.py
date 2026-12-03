@@ -18,7 +18,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 
-"""Pure-Python 2D ground-truth evaluator for tape touches, collisions, and finish."""
+"""Pure-Python 2D evaluator core shared across simulation and hardware runs."""
 
 from dataclasses import dataclass, field
 import math

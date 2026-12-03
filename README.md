@@ -1,29 +1,110 @@
 # Optimus
 
-ROS 2 Humble autonomous mobile robot stack for **MCT443s — Design of Autonomous Systems**.
+ROS 2 Humble & Gazebo Fortress autonomous mobile robot stack for **MCT443s — Design of Autonomous Systems** (Task 1: 10 m single-lane keeping; Task 2: 10 m two-lane obstacle avoidance).
 
-## Design & Architecture
+---
 
-All architecture, interface contracts, mission FSM, simulation setup, and implementation notes live in [`docs/design/v2/README.md`](docs/design/v2/README.md) (authoritative specification; `v1` is archived in `docs/design/v1/`).
+## Where to Start
 
-## Repository Layout
+- **[`docs/progress.md`](docs/progress.md)** — What is already built in Milestone 1 and what each sub-team implements next.
+- **[`docs/design/v2/README.md`](docs/design/v2/README.md)** — Authoritative architecture, frozen `optimus_interfaces` (`v0.2.0`), mission FSM, and simulation specs (`v1` archived under `docs/design/v1/`).
+- **[`docs/design/v2/parallel_workflow.md`](docs/design/v2/parallel_workflow.md)** — How **Control**, **Planning**, and **Perception** develop in parallel (`dev_mode`), run [L1/L3 tests](#test-levels), and add debug/visualization tools in `optimus_eval`.
 
-- `src/` — ROS 2 `colcon` packages (currently `optimus_interfaces`)
-- `scripts/` — Environment setup (`setup_humble_env.sh`)
-- `docs/` — Course brief and system design specifications (`docs/design/v2/`)
+---
 
-## Quick Start (ROS 2 Humble)
+## Prerequisites
 
-Install system dependencies and `rosdep` packages:
+- **Ubuntu 22.04** (native install or a compatible VM)
+- **ROS 2 Humble Desktop** with Gazebo Fortress integration
+- **Git**
+- **Python 3**, `pip`, and `venv` support
+- `sudo` access for installing apt and ROS dependencies
+
+Install Git and the ROS 2 development tools if they are not already available:
 
 ```bash
-./scripts/setup_humble_env.sh
+sudo apt update
+sudo apt install -y git python3-pip python3-venv python3-colcon-common-extensions python3-rosdep
+sudo rosdep init  # Skip this command if rosdep has already been initialized
+rosdep update
 ```
 
-Build the workspace:
+Make sure ROS 2 Humble is sourced before setup or builds:
 
 ```bash
 source /opt/ros/humble/setup.bash
-colcon build --symlink-install
-source install/setup.bash
 ```
+
+---
+
+## Quick Start (ROS 2 Humble)
+
+1. **Clone the repository**:
+   ```bash
+   git clone https://github.com/Mohammed159159/optimus.git optimus
+   cd optimus
+   ```
+2. **Install dependencies** (once per machine):
+   ```bash
+   ./scripts/setup_humble_env.sh
+   ```
+3. **Build and run unit tests ([L1/L2](#test-levels)):**
+   ```bash
+   source /opt/ros/humble/setup.bash
+   colcon build --symlink-install
+   source install/setup.bash
+   colcon test --ctest-args -E xmllint && colcon test-result --verbose
+   ```
+4. **Launch Gazebo simulation** (full stack by default, or isolate your sub-team with `dev_mode`):
+   ```bash
+   ros2 launch optimus_bringup sim_bringup.launch.py task:=2 dev_mode:=disabled
+   # Isolated modes: control_only | planning_only | perception_sim | perception_bag
+   ```
+5. **Control a run interactively** (`[s]` Start, `[x]` Stop, `[r]` Reset/Next Run, `[q]` Quit):
+   ```bash
+   ./scripts/run.sh
+   ```
+
+---
+
+## Test Levels
+
+The `L1`/`L3` labels are verification levels, not package names or test frameworks:
+
+- **L1 — algorithm unit tests:** Fast `pytest` or GTest checks of each pure C++/Python algorithm core, using synthetic inputs and **no ROS 2 runtime or Gazebo**. Run these with `colcon test`.
+- **L3 — isolated Gazebo closed-loop tests:** One real subsystem at a time connected to Gazebo through a mock for the missing upstream/downstream subsystem. The `dev_mode` launch modes `control_only`, `planning_only`, `perception_sim`, and `perception_bag` provide these tests; they validate behavior in a simulated, closed loop rather than just an algorithm core.
+
+For completeness, **L0** is static review, **L2** is build/launch smoke testing, and the full real-stack simulation is also exercised at **L3** with `dev_mode:=disabled`. Physical commissioning levels **L4–L6** are described in [`hardware_and_deferred.md`](docs/design/v2/hardware_and_deferred.md).
+
+See the full verification ladder in [`simulation_and_workspace.md`](docs/design/v2/simulation_and_workspace.md#8-milestone-1-verification-strategy-l0l3).
+
+---
+
+## Repository at a Glance
+
+- **`src/`** — 9 `colcon` packages:
+  - `optimus_interfaces` (`v0.2.0` frozen `.msg` contracts)
+  - `optimus_description` (parameterized URDF/Xacro robot model)
+  - `optimus_simulation` (Task 1/2 Fortress worlds, `ros_gz` bridges, `twist_mux`, dev mocks)
+  - `optimus_eval` (shared `evaluator.py`, PyQt5 `sim_hud_node` / M2 `hw_hud_node`, `benchmarks/`, `rviz/`, `plotjuggler/`)
+  - `optimus_estimation` (`robot_localization` EKF config & launch)
+  - `optimus_perception` (lane/obstacle detection + `world_model_node` skeletons)
+  - `optimus_planning` (9-state `MissionFSM` + trajectory generator skeletons)
+  - `optimus_control` (C++17 `motion_controller_node`, `TrackerBase`, `VelocitySmoother`)
+  - `optimus_bringup` (top-level `sim_bringup.launch.py` & `safe`/`fast`/`turbo` presets)
+- **`scripts/`** — Host setup (`setup_humble_env.sh`), mission console (`run.sh`), MCAP bag tools (`record_bag.sh`, `replay_bag.sh`).
+- **`docs/`** — Course specification PDF, [`progress.md`](docs/progress.md), and [`design/v2/`](docs/design/v2/README.md).
+
+---
+
+## Contributing
+
+1. **Branch from `main`:** Implement every new feature or fix on a dedicated branch (e.g., `feat/<subsystem>-<name>` or `fix/<issue>`); do not push directly to `main`.
+2. **Verify locally before opening a PR:** Build cleanly with `colcon build --symlink-install` and run unit tests (`colcon test --ctest-args -E xmllint && colcon test-result --verbose`) plus the relevant L3 simulation check (`dev_mode` or full stack).
+3. **Open a Pull Request** targeting `main` and include:
+   - **Summary:** Concise overview of what was completed and any config/parameter changes.
+   - **Test cases & results:** L1/L2 `colcon test` output and L3 simulation scenarios verified.
+   - **Benchmarks:** Relevant metrics (e.g., `optimus_eval` run summary, lap time, tracking error, tape-touch count).
+   - **Visuals:** Screenshots or short clips of Gazebo, RViz2, PlotJuggler, or the `optimus_eval` HUD when behavior or perception/control performance changes.
+
+> **Note (PDF §9.2):** Keep the GitHub repository **private** during development until the Week 15 submission deadline.

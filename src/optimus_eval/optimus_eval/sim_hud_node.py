@@ -31,6 +31,14 @@ import threading
 import time
 from typing import Optional
 
+from optimus_eval.hud_base import (
+    add_metric_row,
+    apply_status_pill,
+    HUD_COLOR_GREEN,
+    HUD_COLOR_RED,
+    HUD_STYLESHEET,
+    make_divider,
+)
 from PyQt5 import QtCore, QtGui, QtWidgets
 import rclpy
 from rclpy.node import Node
@@ -220,24 +228,7 @@ class ArcadeHudWindow(QtWidgets.QWidget):
 
     def _build_ui(self) -> None:
         """Create dark-mode labels, clearance indicators, and Reset button."""
-        self.setStyleSheet(
-            'QWidget { background-color: #131722; color: #E5E9F0; '
-            'font-family: "DejaVu Sans", sans-serif; border-radius: 8px; }'
-            'QLabel#Title { font-size: 13px; font-weight: 700; color: #88C0D0; }'
-            'QLabel#Timer { font-family: "DejaVu Sans Mono", monospace; '
-            'font-size: 30px; font-weight: 700; color: #ECEFF4; }'
-            'QLabel#Best { font-family: "DejaVu Sans Mono", monospace; '
-            'font-size: 12px; color: #A3BE8C; }'
-            'QLabel.MetricKey { font-size: 12px; color: #9AA5B8; }'
-            'QLabel.MetricVal { font-family: "DejaVu Sans Mono", monospace; '
-            'font-size: 13px; font-weight: 700; }'
-            'QPushButton#ResetBtn { background-color: #2E3440; color: #ECEFF4; '
-            'border: 1px solid #4C566A; border-radius: 6px; padding: 8px; '
-            'font-size: 12px; font-weight: 700; }'
-            'QPushButton#ResetBtn:hover { background-color: #3B4252; '
-            'border-color: #88C0D0; }'
-            'QPushButton#ResetBtn:pressed { background-color: #434C5E; }'
-        )
+        self.setStyleSheet(HUD_STYLESHEET)
 
         root = QtWidgets.QVBoxLayout(self)
         root.setContentsMargins(14, 12, 14, 12)
@@ -266,21 +257,18 @@ class ArcadeHudWindow(QtWidgets.QWidget):
         self._best_lbl.setAlignment(QtCore.Qt.AlignCenter)
         root.addWidget(self._best_lbl)
 
-        sep = QtWidgets.QFrame()
-        sep.setFrameShape(QtWidgets.QFrame.HLine)
-        sep.setStyleSheet('background-color: #2A3142; max-height: 1px;')
-        root.addWidget(sep)
+        root.addWidget(make_divider())
 
         # Score grid
         grid = QtWidgets.QGridLayout()
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(5)
 
-        self._tape_val = self._add_metric_row(grid, 0, 'Outer Tape Touches')
-        self._center_val = self._add_metric_row(grid, 1, 'Center Tape Crosses')
-        self._obs_val = self._add_metric_row(grid, 2, 'Obstacle Collisions')
-        self._tape_clr_val = self._add_metric_row(grid, 3, 'Tape Clearance')
-        self._obs_clr_val = self._add_metric_row(grid, 4, 'Obstacle Clearance')
+        self._tape_val = add_metric_row(grid, 0, 'Outer Tape Touches')
+        self._center_val = add_metric_row(grid, 1, 'Center Tape Crosses')
+        self._obs_val = add_metric_row(grid, 2, 'Obstacle Collisions')
+        self._tape_clr_val = add_metric_row(grid, 3, 'Tape Clearance')
+        self._obs_clr_val = add_metric_row(grid, 4, 'Obstacle Clearance')
         root.addLayout(grid)
 
         if self._node.task == 1:
@@ -296,19 +284,6 @@ class ArcadeHudWindow(QtWidgets.QWidget):
         root.addWidget(self._reset_btn)
 
         self._refresh_labels()
-
-    def _add_metric_row(
-        self, grid: QtWidgets.QGridLayout, row: int, label_text: str
-    ) -> QtWidgets.QLabel:
-        """Add one label/value row to the scoreboard grid."""
-        key_lbl = QtWidgets.QLabel(label_text)
-        key_lbl.setProperty('class', 'MetricKey')
-        val_lbl = QtWidgets.QLabel('0')
-        val_lbl.setProperty('class', 'MetricVal')
-        val_lbl.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
-        grid.addWidget(key_lbl, row, 0)
-        grid.addWidget(val_lbl, row, 1)
-        return val_lbl
 
     def _position_top_right(self) -> None:
         """Place HUD at the top-right corner of the primary screen."""
@@ -394,27 +369,15 @@ class ArcadeHudWindow(QtWidgets.QWidget):
             self._best_lbl.setText(f'BEST: {n.best_time_s:05.2f} s')
 
         if n.finished:
-            self._status_lbl.setText('FINISHED')
-            self._status_lbl.setStyleSheet(
-                'background-color: #2E5A36; color: #A3BE8C; '
-                'border-radius: 4px; padding: 2px 6px; font-size: 11px; font-weight: 700;'
-            )
+            apply_status_pill(self._status_lbl, 'FINISHED', 'ok')
         elif n.elapsed_time_s > 0.0:
-            self._status_lbl.setText('RACING')
-            self._status_lbl.setStyleSheet(
-                'background-color: #224B6E; color: #88C0D0; '
-                'border-radius: 4px; padding: 2px 6px; font-size: 11px; font-weight: 700;'
-            )
+            apply_status_pill(self._status_lbl, 'RACING', 'active')
         else:
-            self._status_lbl.setText('READY')
-            self._status_lbl.setStyleSheet(
-                'background-color: #2E3440; color: #D8DEE9; '
-                'border-radius: 4px; padding: 2px 6px; font-size: 11px; font-weight: 700;'
-            )
+            apply_status_pill(self._status_lbl, 'READY', 'idle')
 
         penalty = n.tape_touches // 3
         self._tape_val.setText(f'{n.tape_touches} (-{penalty})')
-        tape_color = '#BF616A' if n.tape_touches > 0 else '#A3BE8C'
+        tape_color = HUD_COLOR_RED if n.tape_touches > 0 else HUD_COLOR_GREEN
         self._tape_val.setStyleSheet(f'color: {tape_color};')
 
         if n.min_tape_clearance is not None and math.isfinite(n.min_tape_clearance):
@@ -425,7 +388,7 @@ class ArcadeHudWindow(QtWidgets.QWidget):
         if n.task == 2:
             self._center_val.setText(str(n.center_tape_touches))
             self._obs_val.setText(str(n.obstacle_collisions))
-            obs_color = '#BF616A' if n.obstacle_collisions > 0 else '#A3BE8C'
+            obs_color = HUD_COLOR_RED if n.obstacle_collisions > 0 else HUD_COLOR_GREEN
             self._obs_val.setStyleSheet(f'color: {obs_color};')
             if (
                 n.min_obstacle_clearance is not None
@@ -454,7 +417,7 @@ class ArcadeHudWindow(QtWidgets.QWidget):
 
 
 def main(args=None) -> None:
-    """Entry point for sim_hud_node."""
+    """Run sim_hud_node."""
     rclpy.init(args=args)
     app = QtWidgets.QApplication(sys.argv)
     signal.signal(signal.SIGINT, lambda *_: app.quit())

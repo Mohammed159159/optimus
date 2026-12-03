@@ -24,7 +24,7 @@
 import math
 
 from nav_msgs.msg import Odometry
-from optimus_simulation.evaluator_core import EvaluatorConfig, SimulationEvaluatorCore
+from optimus_eval.evaluator import EvaluatorConfig, SimulationEvaluatorCore
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import (
@@ -201,7 +201,7 @@ class SimEvaluatorNode(Node):
 
 
 def main(args=None) -> None:
-    """Entry point for sim_evaluator_node."""
+    """Run sim_evaluator_node."""
     rclpy.init(args=args)
     node = SimEvaluatorNode()
     try:
@@ -210,7 +210,8 @@ def main(args=None) -> None:
         pass
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == '__main__':

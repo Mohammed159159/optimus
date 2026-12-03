@@ -64,7 +64,7 @@ Because **only your single fastest completed run per task counts** (with up to 5
 
 ## 5. Automated Gazebo Ground-Truth Evaluator & Grading Edge
 
-1. **Automated Benchmark Node (`optimus_simulation`):** Write a lightweight evaluation script subscribing to `/ground_truth/odom` and `/mission/status` that automatically outputs a score card after every Gazebo run:
+1. **Automated Benchmark Node (`optimus_eval`):** Write a lightweight evaluation script subscribing to `/ground_truth/odom` and `/mission/status` that automatically outputs a score card after every Gazebo run:
    - Exact completion time (`x = 0.0` → `x = 10.0 m`)
    - Wheel-to-tape minimum clearance (left & right outer wheel edges computed from `robot_width`) and **exact simulated tape-touch count**
    - Max & RMS lateral tracking error

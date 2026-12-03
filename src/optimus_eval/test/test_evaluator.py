@@ -22,7 +22,7 @@
 
 import math
 
-from optimus_simulation.evaluator_core import EvaluatorConfig, SimulationEvaluatorCore
+from optimus_eval.evaluator import EvaluatorConfig, SimulationEvaluatorCore
 
 
 def test_clean_task1_run_and_finish_rising_edge():

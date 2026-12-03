@@ -12,6 +12,7 @@
   <exec_depend>optimus_control</exec_depend>
   <exec_depend>optimus_description</exec_depend>
   <exec_depend>optimus_estimation</exec_depend>
+  <exec_depend>optimus_eval</exec_depend>
   <exec_depend>optimus_perception</exec_depend>
   <exec_depend>optimus_planning</exec_depend>
   <exec_depend>optimus_simulation</exec_depend>

@@ -32,6 +32,7 @@ from launch_ros.actions import Node
 def generate_launch_description():
     desc_pkg = get_package_share_directory('optimus_description')
     sim_pkg = get_package_share_directory('optimus_simulation')
+    eval_pkg = get_package_share_directory('optimus_eval')
     ros_gz_sim_pkg = get_package_share_directory('ros_gz_sim')
 
     task_arg = DeclareLaunchArgument(
@@ -52,7 +53,7 @@ def generate_launch_description():
     enable_evaluator_arg = DeclareLaunchArgument(
         'enable_evaluator',
         default_value='true',
-        description='Run Option A ground-truth sim_evaluator_node',
+        description='Run Option A ground-truth sim_evaluator_node from optimus_eval',
     )
     enable_hud_arg = DeclareLaunchArgument(
         'enable_hud',
@@ -85,7 +86,7 @@ def generate_launch_description():
 
     bridge_config = os.path.join(sim_pkg, 'config', 'bridge_config.yaml')
     twist_mux_config = os.path.join(sim_pkg, 'config', 'twist_mux.yaml')
-    evaluator_config = os.path.join(sim_pkg, 'config', 'evaluator_params.yaml')
+    evaluator_config = os.path.join(eval_pkg, 'config', 'evaluator_params.yaml')
 
     robot_description_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -166,7 +167,7 @@ def generate_launch_description():
     )
 
     evaluator_node = Node(
-        package='optimus_simulation',
+        package='optimus_eval',
         executable='sim_evaluator_node',
         name='sim_evaluator_node',
         output='screen',
@@ -187,7 +188,7 @@ def generate_launch_description():
         ])
     )
     hud_node = Node(
-        package='optimus_simulation',
+        package='optimus_eval',
         executable='sim_hud_node',
         name='sim_hud_node',
         output='screen',
