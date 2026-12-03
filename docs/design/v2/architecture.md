@@ -99,6 +99,15 @@ Because RViz2 cannot natively render custom `optimus_interfaces` messages, publi
 | `/planning/path_viz` | `nav_msgs/msg/Path` | `odom` | `behavior_planner_node` | RViz-native projection of `LocalTrajectory.points[]` |
 | `/perception/debug_image` | `sensor_msgs/msg/Image` | `camera_optical_frame` | `lane_detector_node` | Annotated camera view with detected tape fits, IPM overlay, and masked obstacle footprints |
 | `/ground_truth/odom` | `nav_msgs/msg/Odometry` | `odom` | Gazebo `OdometryPublisher` | **Evaluation & PlotJuggler ONLY.** No autonomy node may subscribe to it (`Best Effort`, Depth 5) |
+| `/eval/tape_touches` | `std_msgs/msg/Int32` | — | `sim_evaluator_node` | Rising-edge outer boundary tape touch count (`Reliable`, Depth 10) |
+| `/eval/center_tape_touches` | `std_msgs/msg/Int32` | — | `sim_evaluator_node` | Task 2 shared center-tape cross count (tracked separately from penalty) |
+| `/eval/obstacle_collisions` | `std_msgs/msg/Int32` | — | `sim_evaluator_node` | Rising-edge obstacle collision count (`Reliable`, Depth 10) |
+| `/eval/finished` | `std_msgs/msg/Bool` | — | `sim_evaluator_node` | Rising-edge finish-line flag (`true` once robot nose crosses `x = 10.0 m`) |
+| `/eval/min_tape_clearance` | `std_msgs/msg/Float64` | — | `sim_evaluator_node` | Continuous minimum signed outer-tape clearance `[m]` |
+| `/eval/min_obstacle_clearance` | `std_msgs/msg/Float64` | — | `sim_evaluator_node` | Continuous minimum signed obstacle clearance `[m]` (Task 2) |
+| `/eval/elapsed_time` | `std_msgs/msg/Float64` | — | `sim_evaluator_node` | Active run elapsed simulation clock `[s]` for live HUD display |
+
+*(Evaluation reset service: `/eval/reset` (`std_srvs/srv/Trigger`) resets all `sim_evaluator_node` counters, clearances, timers, and rising-edge latches between timed simulation runs.)*
 
 ### 2.3 Explicit ROS 2 Humble QoS Compatibility Rules
 - **RxO invariant:** A `RELIABLE` publisher connects to both `RELIABLE` and `BEST_EFFORT` subscribers, whereas a `BEST_EFFORT` publisher **silently drops 100% of samples** to a `RELIABLE` subscriber.

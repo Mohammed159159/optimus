@@ -3,20 +3,26 @@
 <package format="3">
   <name>optimus_simulation</name>
   <version>0.2.0</version>
-  <description>Gazebo Fortress worlds, ros_gz bridges, twist_mux config, and simulation launch for Optimus AMR.</description>
+  <description>Gazebo Fortress worlds, ros_gz bridges, twist_mux config, simulation evaluator, and launch for Optimus AMR.</description>
   <maintainer email="team@example.com">Optimus Team</maintainer>
   <license>MIT</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>ament_cmake_python</buildtool_depend>
 
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
   <exec_depend>optimus_description</exec_depend>
+  <exec_depend>rclpy</exec_depend>
   <exec_depend>ros_gz_bridge</exec_depend>
   <exec_depend>ros_gz_image</exec_depend>
   <exec_depend>ros_gz_sim</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
   <exec_depend>twist_mux</exec_depend>
 
+  <test_depend>ament_cmake_pytest</test_depend>
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
 

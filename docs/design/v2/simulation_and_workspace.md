@@ -149,6 +149,22 @@ Isolate lightweight control/clock topics in `ros_gz_bridge` (`parameter_bridge`)
 - Do **not** bridge `/camera/points` unless specifically needed (avoids unnecessary DDS bandwidth).
 - **Never bridge Gazebo `/tf`**.
 
+### 4.3 Ground-Truth Simulation Evaluator (Option A — `sim_evaluator_node`)
+`optimus_simulation` runs `sim_evaluator_node` (enabled by default via `enable_evaluator:=true` in `sim.launch.py`) against `/ground_truth/odom` (`SensorDataQoS`, `use_sim_time: true`):
+- **Rising-edge tape intersection with hysteresis:** Computes exact 2D SAT signed clearance between the robot footprint (`footprint_mode: "wheels"` matching PDF §7.2, or `"chassis"` for full-envelope checks) and world tape strips (`0.02 m` wide). Per-tape latches require `>= 5 mm` separation for `3` consecutive ticks before re-arming so hovering on a tape counts once. In Task 2, shared center-tape (`y = +0.20 m`) crosses are published separately on `/eval/center_tape_touches` so valid lane switches do not inflate penalty counts.
+- **Rising-edge obstacle collision counting:** Runs 2D SAT intersection between the full chassis + wheel OBBs and Task 2 static obstacle boxes (`obstacle_1_box`, `obstacle_2_bag`) with `10 mm` / `3`-tick separation hysteresis, publishing `/eval/obstacle_collisions` and continuous `/eval/min_obstacle_clearance`.
+- **Finish-line crossing & scorecard:** Starts the elapsed sim timer on first movement (`x >= 0.02 m`), latches `/eval/finished` on rising-edge nose crossing (`x_front >= 10.0 m`), records both `nose_cross_time_s` and `full_clear_time_s` (`x_rear >= 10.0 m`), and logs an end-of-run scorecard. Call `/eval/reset` (`std_srvs/srv/Trigger`) between runs.
+- **Future upgrade path:** Pure-Python geometry in `optimus_simulation/evaluator_core.py` keeps SDF worlds and bridge configs untouched; if 3D physics contact confirmation is ever needed later, Gazebo Fortress `ignition-gazebo-touchplugin-system` (Option C) can be added cleanly alongside `sim_evaluator_node`.
+
+### 4.4 Live Arcade Scoreboard HUD (Option 1 — `sim_hud_node`)
+`sim.launch.py` launches `sim_hud_node` (PyQt5 always-on-top scoreboard, active when `enable_hud:=true` and `headless:=false`):
+- **Live HUD telemetry:** Displays task mode, `READY / RACING / FINISHED` status pill, elapsed race clock (`/eval/elapsed_time`), session clean Personal Best (`BEST`), outer tape touches + penalty, Task 2 center-tape crosses, obstacle collision warnings, and live tape/obstacle clearances.
+- **1-Click `RESET RUN`:** Calls `/eval/reset` (`std_srvs/srv/Trigger`) and invokes `/world/task<task>_world/set_pose` (`ignition.msgs.Pose`) asynchronously to teleport `optimus` back to the start pose without blocking Qt.
+- **Alternative HUD Options (Documented for Future Upgrades):**
+  - **Option 2 — Native Ignition Gazebo GUI6 Plugin (C++ / Qt5 QML):** Dock a custom `ignition::gui::Plugin` natively inside Gazebo's QML viewport via `--gui-config`, consuming bridged `ignition.msgs.StringMsg` telemetry and calling `set_pose` directly (ideal for single-window §9.3 video capture; requires `libignition-gui6-dev`).
+  - **Option 3 — Local Web HUD:** Serve an HTML/CSS/WebSocket scoreboard at `localhost:8080` for phone/tablet trackside viewing during Milestone 2.
+  - **Option 4 — Gazebo 3D World Markers (`/marker`):** Render 3D gate/status indicators directly inside the Gazebo scene (no reset button).
+
 ---
 
 ## 5. Locked `robot_localization` EKF Configuration (`optimus_estimation`)

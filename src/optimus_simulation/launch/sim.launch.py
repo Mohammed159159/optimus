@@ -23,6 +23,7 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.actions import Node
@@ -48,6 +49,16 @@ def generate_launch_description():
         default_value='true',
         description='Use simulation /clock time across all nodes',
     )
+    enable_evaluator_arg = DeclareLaunchArgument(
+        'enable_evaluator',
+        default_value='true',
+        description='Run Option A ground-truth sim_evaluator_node',
+    )
+    enable_hud_arg = DeclareLaunchArgument(
+        'enable_hud',
+        default_value='true',
+        description='Launch PyQt5 always-on-top arcade scoreboard HUD (disabled when headless)',
+    )
     spawn_x_arg = DeclareLaunchArgument(
         'spawn_x', default_value='0.0', description='Initial spawn X in world [m]')
     spawn_y_arg = DeclareLaunchArgument(
@@ -58,6 +69,8 @@ def generate_launch_description():
     task = LaunchConfiguration('task')
     headless = LaunchConfiguration('headless')
     use_sim_time = LaunchConfiguration('use_sim_time')
+    enable_evaluator = LaunchConfiguration('enable_evaluator')
+    enable_hud = LaunchConfiguration('enable_hud')
 
     world_file = PathJoinSubstitution([
         sim_pkg,
@@ -72,6 +85,7 @@ def generate_launch_description():
 
     bridge_config = os.path.join(sim_pkg, 'config', 'bridge_config.yaml')
     twist_mux_config = os.path.join(sim_pkg, 'config', 'twist_mux.yaml')
+    evaluator_config = os.path.join(sim_pkg, 'config', 'evaluator_params.yaml')
 
     robot_description_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -151,10 +165,50 @@ def generate_launch_description():
         ],
     )
 
+    evaluator_node = Node(
+        package='optimus_simulation',
+        executable='sim_evaluator_node',
+        name='sim_evaluator_node',
+        output='screen',
+        condition=IfCondition(enable_evaluator),
+        parameters=[
+            evaluator_config,
+            {
+                'task': PythonExpression(['int(', task, ')']),
+                'use_sim_time': use_sim_time,
+            },
+        ],
+    )
+
+    hud_condition = IfCondition(
+        PythonExpression([
+            "'", enable_hud, "'.lower() == 'true' and '",
+            headless, "'.lower() != 'true'",
+        ])
+    )
+    hud_node = Node(
+        package='optimus_simulation',
+        executable='sim_hud_node',
+        name='sim_hud_node',
+        output='screen',
+        condition=hud_condition,
+        parameters=[{
+            'task': PythonExpression(['int(', task, ')']),
+            'robot_name': 'optimus',
+            'spawn_x': PythonExpression(['float(', LaunchConfiguration('spawn_x'), ')']),
+            'spawn_y': PythonExpression(['float(', LaunchConfiguration('spawn_y'), ')']),
+            'spawn_z': 0.01,
+            'spawn_yaw': PythonExpression(['float(', LaunchConfiguration('spawn_yaw'), ')']),
+            'use_sim_time': use_sim_time,
+        }],
+    )
+
     return LaunchDescription([
         task_arg,
         headless_arg,
         use_sim_time_arg,
+        enable_evaluator_arg,
+        enable_hud_arg,
         spawn_x_arg,
         spawn_y_arg,
         spawn_yaw_arg,
@@ -164,4 +218,6 @@ def generate_launch_description():
         parameter_bridge_node,
         image_bridge_node,
         twist_mux_node,
+        evaluator_node,
+        hud_node,
     ])
