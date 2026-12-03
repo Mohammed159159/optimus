@@ -99,14 +99,16 @@ PDF §7.3 allows **3 runs per task with at most 5 minutes between runs** (best c
 3. **Layer 3 — Planner Reset (`/mission/reset`):**
    - Resets FSM to `STATE_IDLE`, clears `elapsed_time_s`, verifies fresh `/odometry/filtered`, `/environment/state`, and lane lock, and transitions to `STATE_READY` (`ready_for_start = true`).
 
-### Between-Run Operator Sequence (`scripts/next_run.sh`)
+### Between-Run Operator Console (`scripts/run.sh`)
 ```bash
-# 1. Place robot on start mark in right lane (or reset Gazebo pose) and wait ~1 s still.
-# 2. Run operator script (takes ~15 s total):
-./scripts/next_run.sh <task:1|2> <profile:safe|fast|turbo>
+# 1. Bring up the stack in terminal 1:
+ros2 launch optimus_bringup sim_bringup.launch.py task:=2 profile:=fast
+
+# 2. Launch the interactive operator console in terminal 2:
+./scripts/run.sh <task:1|2> <profile:safe|fast|turbo>
 ```
-`scripts/next_run.sh` performs four non-blocking steps in strict order (avoiding any in-callback ROS 2 service deadlock):
-1. Calls `/mission/stop` (ensures zero motion before touching state).
-2. Calls `/set_pose` `(0, 0, 0)` → calls `/world_model/reset` → loads the chosen `safe|fast|turbo` speed preset parameters → calls `/mission/reset` and waits for `/mission/status` to report `STATE_READY`.
-3. Starts a fresh `rosbag2` recording (`bags/task<t>_run<k>_<profile>`) automatically.
-4. Waits for operator confirmation (`Enter`), then calls `/mission/start`.
+`scripts/run.sh` provides single-key interactive mission control while keeping all reset orchestration external (avoiding any in-callback ROS 2 service deadlock):
+- **`[s]` Start:** Calls `/mission/start` (`std_srvs/srv/Trigger`).
+- **`[x]` Stop:** Calls `/mission/stop` (immediate zero velocity while keeping Gazebo and all nodes alive).
+- **`[r]` Reset / Next Run:** Executes `/mission/stop` → Gazebo `set_pose` teleport (if in sim) → `/set_pose` (`(0, 0, 0)`) → `/world_model/reset` → `/eval/reset` → `/mission/reset` (arming `STATE_READY` in `< 30 s`, plus optional `rosbag2` capture).
+- **`[q]` Quit:** Calls `/mission/stop` and sends `SIGINT` cleanly to Gazebo and all ROS 2 launch processes.

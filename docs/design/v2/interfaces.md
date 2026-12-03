@@ -261,7 +261,7 @@ No custom `.srv` files are needed; reuse standard services:
 | `/world_model/reset` | `std_srvs/srv/Trigger` | `world_model_node` | Snapshots `T_run_origin = current_ekf_pose`, clears tracked obstacles, resets `progress_s = 0.0` and `tape_lost_frames = 0` |
 | `/set_pose` | `robot_localization/srv/SetPose` | `ekf_node` | Built-in `robot_localization` reset to `(0, 0, 0)` so TF, RViz, and PlotJuggler restart cleanly at the origin |
 
-> **ROS 2 Deadlock Guardrail:** Never call `/world_model/reset` or `/set_pose` synchronously (`spin_until_future_complete`) from inside a `behavior_planner_node` service callback on a `MutuallyExclusiveCallbackGroup`. Orchestrate the ordered reset sequence externally from `scripts/next_run.sh` (recommended: `/set_pose` → `/world_model/reset` → `/mission/reset`) or use async future callbacks in a `ReentrantCallbackGroup` with a `MultiThreadedExecutor`.
+> **ROS 2 Deadlock Guardrail:** Never call `/world_model/reset` or `/set_pose` synchronously (`spin_until_future_complete`) from inside a `behavior_planner_node` service callback on a `MutuallyExclusiveCallbackGroup`. Orchestrate the ordered reset sequence externally from `scripts/run.sh` (recommended: `/set_pose` → `/world_model/reset` → `/mission/reset`) or use async future callbacks in a `ReentrantCallbackGroup` with a `MultiThreadedExecutor`.
 
 ---
 

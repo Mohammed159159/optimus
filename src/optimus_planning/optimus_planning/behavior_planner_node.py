@@ -93,7 +93,7 @@ class BehaviorPlannerNode(Node):
         )
 
         # NOTE (ROS 2 Deadlock Guardrail): never call /world_model/reset or /set_pose
-        # synchronously from inside these callbacks; scripts/next_run.sh orchestrates resets.
+        # synchronously from inside these callbacks; scripts/run.sh orchestrates resets.
         self._start_srv = self.create_service(Trigger, '/mission/start', self._start_cb)
         self._stop_srv = self.create_service(Trigger, '/mission/stop', self._stop_cb)
         self._reset_srv = self.create_service(Trigger, '/mission/reset', self._reset_cb)

@@ -31,9 +31,16 @@ Verify Ubuntu 22.04 / ROS 2 Humble compatibility **before** buying the compute b
 
 ### 1.5 DDS Networking & Time Sync (M1 vs. M2)
 - Milestone 1 uses `ROS_LOCALHOST_ONLY=1` for lab isolation.
-- In Milestone 2, when connecting a monitoring laptop (RViz2 / PlotJuggler / `next_run.sh`) wirelessly:
+- In Milestone 2, when connecting a monitoring laptop (RViz2 / PlotJuggler / `run.sh`) wirelessly:
   - Set `ROS_LOCALHOST_ONLY=0`, assign a unique `ROS_DOMAIN_ID` (`0–101`), and configure **CycloneDDS (`rmw_cyclonedds_cpp`) with explicit unicast peers** (`AllowMulticast=false`) so university Wi-Fi multicast filtering does not break discovery.
   - Synchronize robot and laptop clocks with **`chrony`** (`makestep` at boot only) if comparing cross-machine `header.stamp` values.
+
+### 1.6 Milestone 2 Hardware HUD (`hw_hud_node` in `optimus_hardware`)
+- **Separate from simulation `sim_hud_node`:** `sim_hud_node` relies on `/ground_truth/odom` evaluation (`/eval/*`) and Gazebo's `/world/*/set_pose` teleport service, neither of which exists on the physical vehicle.
+- **Dedicated `hw_hud_node` (runs trackside on operator laptop or onboard display):**
+  - Subscribes to `/mission/status` (`optimus_interfaces/MissionStatus`) for live FSM state, elapsed run time, and `progress_s`.
+  - Displays **hardware-specific health telemetry**: **MCU watchdog heartbeat/timeout status**, **battery voltage** (3S LiPo sag monitor), and **physical/software E-stop state**.
+- **Future In-HUD Mission Control:** Both `sim_hud_node` and `hw_hud_node` can later embed direct mission-control buttons (`Start`, `Stop`, `Reset`, and `safe / fast / turbo` profile selectors) calling `/mission/start`, `/mission/stop`, and `/mission/reset` directly—complementing or replacing `scripts/run.sh`.
 
 ---
 

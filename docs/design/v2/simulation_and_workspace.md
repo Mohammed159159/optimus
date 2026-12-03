@@ -21,7 +21,7 @@ Split the `colcon` workspace (`src/`) into **8 thin, role-aligned packages** so 
 
 **Top-level repository folders (outside `src/`):**
 - `docs/design/v2/` — Authoritative design specification (v1 archived under `docs/design/v1/`).
-- `scripts/` — `setup_humble_env.sh` (reproducible apt/`rosdep` install) and `next_run.sh` (between-run reset + bag recorder).
+- `scripts/` — `setup_humble_env.sh` (reproducible apt/`rosdep` install) and `run.sh` (interactive `[s]`/`[x]`/`[r]`/`[q]` mission console + between-run reset).
 - `matlab/` *(deferred)* — Optional MATLAB/Simulink bonus models & comparison scripts (§5.7).
 - `src/optimus_hardware/` *(deferred to Milestone 2)* — Physical robot driver, udev rules, and MCU serial/micro-ROS bridge.
 
@@ -160,6 +160,7 @@ Isolate lightweight control/clock topics in `ros_gz_bridge` (`parameter_bridge`)
 `sim.launch.py` launches `sim_hud_node` (PyQt5 always-on-top scoreboard, active when `enable_hud:=true` and `headless:=false`):
 - **Live HUD telemetry:** Displays task mode, `READY / RACING / FINISHED` status pill, elapsed race clock (`/eval/elapsed_time`), session clean Personal Best (`BEST`), outer tape touches + penalty, Task 2 center-tape crosses, obstacle collision warnings, and live tape/obstacle clearances.
 - **1-Click `RESET RUN`:** Calls `/eval/reset` (`std_srvs/srv/Trigger`) and invokes `/world/task<task>_world/set_pose` (`ignition.msgs.Pose`) asynchronously to teleport `optimus` back to the start pose without blocking Qt.
+- **Future In-HUD Mission Control & Hardware Split:** Later on, direct mission-control buttons (`Start`, `Stop`, `Reset`, `safe/fast/turbo` profile switching calling `/mission/*`) can be added directly into `sim_hud_node`. Milestone 2 physical hardware uses a separate **`hw_hud_node`** inside `optimus_hardware` (see [`hardware_and_deferred.md`](./hardware_and_deferred.md#16-milestone-2-hardware-hud-hw_hud_node-in-optimus_hardware)) because `/ground_truth/odom` and Gazebo `set_pose` do not exist on the physical vehicle.
 - **Alternative HUD Options (Documented for Future Upgrades):**
   - **Option 2 — Native Ignition Gazebo GUI6 Plugin (C++ / Qt5 QML):** Dock a custom `ignition::gui::Plugin` natively inside Gazebo's QML viewport via `--gui-config`, consuming bridged `ignition.msgs.StringMsg` telemetry and calling `set_pose` directly (ideal for single-window §9.3 video capture; requires `libignition-gui6-dev`).
   - **Option 3 — Local Web HUD:** Serve an HTML/CSS/WebSocket scoreboard at `localhost:8080` for phone/tablet trackside viewing during Milestone 2.

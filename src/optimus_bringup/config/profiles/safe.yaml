@@ -1,5 +1,5 @@
 # Run 1 preset: bank guaranteed 0-touch Task Success (docs/design/v2/championship_playbook.md §4)
-# TODO(tuning): Load these profile YAMLs dynamically in sim_bringup / next_run.sh once implemented.
+# TODO(tuning): Load these profile YAMLs dynamically in sim_bringup / run.sh once implemented.
 behavior_planner_node:
   ros__parameters:
     target_speed: 0.85

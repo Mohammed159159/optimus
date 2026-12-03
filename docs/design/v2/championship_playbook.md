@@ -56,7 +56,7 @@ Because **only your single fastest completed run per task counts** (with up to 5
 | **Run 2** | `fast` | `1.3–1.5 m/s` | **Podium pace:** flying `1.6 m` quintic lane switches (~7–8 s total) |
 | **Run 3** | `turbo` | `1.8–2.0+ m/s` | **Full send for 1st place (+5 marks):** push traction/MPC limits with zero risk to Task Success since Runs 1 & 2 are already banked |
 
-- Use `./scripts/next_run.sh <task> <profile>` for a `< 30 s` no-reboot turnaround + automatic MCAP `rosbag2` capture.
+- Use `./scripts/run.sh <task> <profile>` for a `< 30 s` no-reboot turnaround + interactive `[s]`/`[x]`/`[r]`/`[q]` control + automatic MCAP `rosbag2` capture.
 - Inspect Run 1's peak lateral error and min tape clearance in PlotJuggler within 30 seconds before deciding how aggressive to push Run 2 and Run 3.
 - Clarify with the TA/instructor before competition day whether the timer stops at **nose crossing `10.0 m`** (allow full speed through `10.0 m`, then smooth `MODE_FINISH` braking past `10.0 m`!) or requires stopping inside a finish box.
 
