@@ -1,0 +1,112 @@
+# Mission FSM, Finish Detection & Fast Multi-Run Reset
+
+This document defines the deterministic Finite State Machine in `behavior_planner_node`, the gated finish-line stopping logic, and the `< 30 s` between-run reset workflow required to exploit PDF §7.3's 3-run rule.
+
+---
+
+## 1. Nine-State Mission FSM
+
+### 1.1 State Catalog & `LocalTrajectory.mode` Mapping
+
+| FSM State (`MissionStatus`) | Active in Task 1? | Active in Task 2? | Emitted `LocalTrajectory.mode` | Motion Behavior |
+|---|---|---|---|---|
+| `STATE_IDLE` | Yes | Yes | `MODE_STOP` | Initial / disarmed state; `target_speed = 0.0`; waits for reset |
+| `STATE_READY` | Yes | Yes | `MODE_STOP` | Sensors, EKF, and lane lock verified at `(0, 0)`; holding zero velocity; waits for `/mission/start` |
+| `STATE_STOPPED` | Yes | Yes | `MODE_STOP` | Operator triggered `/mission/stop`; immediate zero velocity until reset |
+| `STATE_ERROR` | Yes | Yes | `MODE_STOP` | Sensor, world-model, or EKF staleness/fault; immediate zero velocity until reset |
+| `STATE_FOLLOW_RIGHT` | Yes *(single lane)* | Yes *(right lane)* | `MODE_LANE_KEEP` | Track vision-anchored centerline at cruise speed |
+| `STATE_SWITCH_LEFT` | No | Yes | `MODE_SWITCH_LEFT` | Execute smooth `+lane_width` (`+0.40 m`) S-curve into left lane |
+| `STATE_FOLLOW_LEFT` | No | Yes | `MODE_LANE_KEEP` | Track left lane centerline until Obstacle 2 triggers switch back |
+| `STATE_SWITCH_RIGHT` | No | Yes | `MODE_SWITCH_RIGHT` | Execute smooth `-lane_width` (`-0.40 m`) S-curve back into right lane |
+| `STATE_FINISH` | Yes | Yes | `MODE_FINISH` | Reached `10.0 m` finish line; smooth deceleration ramp `v -> 0` along straight heading, then latch standstill |
+
+> **Section 8 Code-Review Compliance:** Transitions out of `STATE_FOLLOW_RIGHT` and `STATE_FOLLOW_LEFT` are triggered **strictly by confirmed obstacles in `/environment/state`** (`right_lane_blocked` / `left_lane_blocked` and distance-to-obstacle thresholds), **never** by hardcoded `x = 4.0 m` or `x = 8.0 m` track positions.
+
+### 1.2 State Transition Diagram
+
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> READY : reset & health checks pass
+    READY --> FOLLOW_RIGHT : /mission/start
+
+    FOLLOW_RIGHT --> SWITCH_LEFT : [Task 2] confirmed right-lane obstacle in trigger window & left lane clear
+    SWITCH_LEFT --> FOLLOW_LEFT : lateral progress reached left lane & yaw aligned
+    FOLLOW_LEFT --> SWITCH_RIGHT : [Task 2] Obstacle 1 cleared & confirmed left-lane obstacle in trigger window & right lane clear
+    SWITCH_RIGHT --> FOLLOW_RIGHT : lateral progress reached right lane & yaw aligned
+
+    FOLLOW_RIGHT --> FINISH : gated finish trigger
+    FOLLOW_LEFT --> FINISH : gated finish trigger
+
+    READY --> STOPPED : /mission/stop
+    FOLLOW_RIGHT --> STOPPED : /mission/stop
+    SWITCH_LEFT --> STOPPED : /mission/stop
+    FOLLOW_LEFT --> STOPPED : /mission/stop
+    SWITCH_RIGHT --> STOPPED : /mission/stop
+
+    READY --> ERROR : sensor/EKF/world_model timeout
+    FOLLOW_RIGHT --> ERROR : sensor/EKF/world_model timeout
+    SWITCH_LEFT --> ERROR : sensor/EKF/world_model timeout
+    FOLLOW_LEFT --> ERROR : sensor/EKF/world_model timeout
+    SWITCH_RIGHT --> ERROR : sensor/EKF/world_model timeout
+
+    FINISH --> IDLE : /mission/reset
+    STOPPED --> IDLE : /mission/reset
+    ERROR --> IDLE : /mission/reset
+```
+
+### 1.3 `MODE_STOP` vs. `MODE_FINISH` Semantics (Critical Distinction)
+- **`MODE_STOP` (`IDLE`, `READY`, `STOPPED`, `ERROR`):** `optimus_control` commands **immediate zero `/cmd_vel`** and resets integrators — safety takes absolute priority.
+- **`MODE_FINISH` (`STATE_FINISH`):** `behavior_planner_node` latches `STATE_FINISH`, continues emitting a short straight extension of `points[]` along `track_heading` with `target_speed = 0.0`, and `optimus_control` **ramps `v -> 0` smoothly through the deceleration limiter** while holding heading so the robot does not skid or swerve across the tape at high speed. Once `|v| < v_stop_eps`, motion latches to zero until reset.
+
+---
+
+## 2. Gated Two-Signal Finish Detection (Never Stop at `9.9 m`)
+
+Do **not** trigger finish on raw `x >= 10.0 m` alone (wheel slip or start-line placement could stop the robot short at `9.9 m` = DNF), and do **not** trigger on raw tape loss alone (camera lookahead is `~0.35–1.0 m` ahead of `base_footprint`, so tape exits the ROI before the chassis reaches `10.0 m`, and brief glare dropouts happen mid-run).
+
+Use a **gated two-signal finish rule** in `behavior_planner_node` driven by `/environment/state`:
+
+1. **Arming Gate (`progress_s >= finish_arm_x`, default `9.2 m`):**
+   - Ignore all finish triggers until `EnvironmentState.progress_s >= finish_arm_x`.
+2. **Primary Trigger — Tape-End + Calibrated Rollout (enabled via `use_tape_end_finish: true`):**
+   - While `progress_s >= finish_arm_x`, if `EnvironmentState.tape_lost_frames >= finish_tape_lost_frames` (e.g., `5` consecutive frames with `left_tape_detected == false` and `right_tape_detected == false`), record `s_tape_end = progress_s` and roll straight for `camera_near_roi_offset + finish_margin` (e.g., `0.40 m + 0.25 m`) so the **entire chassis** clears `10.0 m`, then transition to `STATE_FINISH`.
+3. **Odometry Backstop (`progress_s >= 10.0 + finish_overshoot_x`, default `10.35 m`):**
+   - Unconditionally forces `STATE_FINISH` even if track tape extends beyond `10.0 m` (as in the `10.5 m` Gazebo world) or if tape-end detection misses. The `0.35 m` margin absorbs up to ~3% slip plus start-line alignment tolerance.
+4. **Venue-Tunable YAML Parameters:**
+   - Expose `finish_arm_x`, `finish_overshoot_x`, `use_tape_end_finish`, `finish_tape_lost_frames`, and `tape_end_rollout_m` in YAML so the team can adapt to the real test venue in 10 seconds on competition day.
+
+### Two-Phase End-of-Tape Coasting
+1. **Heading-Hold Coast (final `~0.5–1.0 m` when tape leaves FOV):**
+   - As soon as `progress_s >= finish_arm_x` and `lane_confidence < min_lane_confidence` (or both tapes disappear), `world_model_node` **freezes `(track_y_offset, track_heading)`** and stops applying vision corrections.
+   - `behavior_planner_node` extends a straight `LocalTrajectory` segment past `10.5 m` along the frozen `track_heading`. EKF + gyro holds heading within `< 0.5°` over the final `< 1 m`.
+2. **Controlled `MODE_FINISH` Standstill:**
+   - Once either finish trigger fires, `behavior_planner_node` latches `STATE_FINISH` and `optimus_control` ramps `v -> 0` smoothly to a stop.
+
+---
+
+## 3. Fast Between-Run Reset Workflow (`< 30 s`, Zero Rebooting)
+
+PDF §7.3 allows **3 runs per task with at most 5 minutes between runs** (best completion time counts). Keep all ROS 2 nodes alive across runs and reset cleanly in three ordered layers:
+
+1. **Layer 1 — Velocity-Only EKF + Clean Origin Reset:**
+   - Configure `ekf_node` to fuse wheel **velocities (`vx`)** + IMU **`vyaw`** (never raw encoder pose `(x, y)`), so cumulative encoder distance from Run 1 never fights a Run 2 reset.
+   - Call `/set_pose` (`robot_localization/srv/SetPose`) with `(0, 0, 0)` once the robot is stationary on the start mark so TF, RViz2, and PlotJuggler restart cleanly at the origin.
+2. **Layer 2 — World Model Reset (`/world_model/reset`):**
+   - Because `world_model_node` owns persistent run state under Option B, `/world_model/reset` MUST run on every reset:
+     - Snapshots `T_run_origin = current_ekf_pose` (guarantees instant `progress_s = 0.0` in `1 ms` even if `imu0_relative` only latched at node boot).
+     - Clears `tracked_obstacles`, confirmation hit counters, passed-obstacle flags, `tape_lost_frames`, and resets the vision-anchored lane offset estimator.
+3. **Layer 3 — Planner Reset (`/mission/reset`):**
+   - Resets FSM to `STATE_IDLE`, clears `elapsed_time_s`, verifies fresh `/odometry/filtered`, `/environment/state`, and lane lock, and transitions to `STATE_READY` (`ready_for_start = true`).
+
+### Between-Run Operator Sequence (`scripts/next_run.sh`)
+```bash
+# 1. Place robot on start mark in right lane (or reset Gazebo pose) and wait ~1 s still.
+# 2. Run operator script (takes ~15 s total):
+./scripts/next_run.sh <task:1|2> <profile:safe|fast|turbo>
+```
+`scripts/next_run.sh` performs four non-blocking steps in strict order (avoiding any in-callback ROS 2 service deadlock):
+1. Calls `/mission/stop` (ensures zero motion before touching state).
+2. Calls `/set_pose` `(0, 0, 0)` → calls `/world_model/reset` → loads the chosen `safe|fast|turbo` speed preset parameters → calls `/mission/reset` and waits for `/mission/status` to report `STATE_READY`.
+3. Starts a fresh `rosbag2` recording (`bags/task<t>_run<k>_<profile>`) automatically.
+4. Waits for operator confirmation (`Enter`), then calls `/mission/start`.
