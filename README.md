@@ -2,6 +2,8 @@
 
 ROS 2 Humble & Gazebo Fortress autonomous mobile robot stack for **MCT443s — Design of Autonomous Systems** (Task 1: 10 m single-lane keeping; Task 2: 10 m two-lane obstacle avoidance).
 
+![Optimus Gazebo Simulation](docs/sim.png)
+
 ---
 
 ## Where to Start
