@@ -1,0 +1,18 @@
+lane_detector_node:
+  ros__parameters:
+    lane_algo: "ipm_sliding_window"   # threshold_centroid | ipm_sliding_window
+    lane_width: 0.40
+    base_frame: "base_footprint"
+
+obstacle_detector_node:
+  ros__parameters:
+    obstacle_algo: "depth_roi"        # depth_roi | virtual_scan
+    base_frame: "base_footprint"
+    min_range_m: 0.25
+    max_range_m: 4.00
+
+world_model_node:
+  ros__parameters:
+    num_lanes: 1
+    lane_width: 0.40
+    publish_rate_hz: 20.0

@@ -1,0 +1,12 @@
+behavior_planner_node:
+  ros__parameters:
+    task_mode: 1                      # 1 (single lane) | 2 (two-lane obstacles)
+    planner_algo: "quintic_spline"    # step_offset | cubic_spline | quintic_spline
+    target_speed: 1.0
+    plan_rate_hz: 20.0
+    finish_arm_x: 9.20
+    finish_overshoot_x: 0.35
+    use_tape_end_finish: true
+    finish_tape_lost_frames: 5
+    tape_end_rollout_m: 0.65
+    pass_clearance_margin_m: 0.35

@@ -1,0 +1,12 @@
+# Run 3 preset: maximum speed for +5 bonus marks (best used with Corridor LTV-MPC)
+# TODO(tuning): Validate zero wheel slip & zero 3-touch penalty in Gazebo before field runs.
+behavior_planner_node:
+  ros__parameters:
+    target_speed: 1.85
+
+motion_controller_node:
+  ros__parameters:
+    v_max: 2.00
+    omega_max: 3.80
+    a_max: 2.80
+    alpha_max: 8.50
