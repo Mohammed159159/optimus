@@ -1,0 +1,187 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="optimus">
+
+  <!-- Configurable geometry arguments (defaults match config/robot_params.yaml) -->
+  <xacro:arg name="wheel_separation" default="0.215"/>
+  <xacro:arg name="wheel_width"      default="0.025"/>
+  <xacro:arg name="wheel_radius"     default="0.035"/>
+  <xacro:arg name="chassis_length"   default="0.280"/>
+  <xacro:arg name="chassis_width"    default="0.180"/>
+  <xacro:arg name="chassis_height"   default="0.080"/>
+  <xacro:arg name="caster_radius"    default="0.015"/>
+  <xacro:arg name="camera_x"         default="0.130"/>
+  <xacro:arg name="camera_z"         default="0.180"/>
+  <xacro:arg name="camera_pitch_deg" default="15.0"/>
+  <xacro:arg name="imu_x"            default="0.0"/>
+  <xacro:arg name="imu_y"            default="0.0"/>
+  <xacro:arg name="imu_z"            default="0.050"/>
+
+  <!-- Resolved Xacro properties -->
+  <xacro:property name="wheel_separation" value="$(arg wheel_separation)"/>
+  <xacro:property name="wheel_width"      value="$(arg wheel_width)"/>
+  <xacro:property name="wheel_radius"     value="$(arg wheel_radius)"/>
+  <xacro:property name="chassis_length"   value="$(arg chassis_length)"/>
+  <xacro:property name="chassis_width"    value="$(arg chassis_width)"/>
+  <xacro:property name="chassis_height"   value="$(arg chassis_height)"/>
+  <xacro:property name="caster_radius"    value="$(arg caster_radius)"/>
+  <xacro:property name="camera_x"         value="$(arg camera_x)"/>
+  <xacro:property name="camera_z"         value="$(arg camera_z)"/>
+  <xacro:property name="camera_pitch_rad" value="${$(arg camera_pitch_deg) * pi / 180.0}"/>
+  <xacro:property name="imu_x"            value="$(arg imu_x)"/>
+  <xacro:property name="imu_y"            value="$(arg imu_y)"/>
+  <xacro:property name="imu_z"            value="$(arg imu_z)"/>
+
+  <!-- Chassis offset so rear drive axle sits at base_link (0, 0, 0) -->
+  <xacro:property name="chassis_center_x" value="0.080"/>
+  <xacro:property name="caster_x"         value="0.180"/>
+
+  <xacro:include filename="$(find optimus_description)/urdf/inertial_macros.xacro"/>
+
+  <!-- Materials -->
+  <material name="chassis_blue"><color rgba="0.12 0.35 0.72 1.0"/></material>
+  <material name="wheel_dark"><color rgba="0.15 0.15 0.17 1.0"/></material>
+  <material name="caster_silver"><color rgba="0.70 0.72 0.75 1.0"/></material>
+  <material name="sensor_black"><color rgba="0.08 0.08 0.08 1.0"/></material>
+
+  <!-- Ground projection frame (REP-105 root of robot body tree) -->
+  <link name="base_footprint"/>
+
+  <!-- Rear drive axle midpoint frame -->
+  <joint name="base_footprint_to_base_link" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0.0 0.0 ${wheel_radius}" rpy="0.0 0.0 0.0"/>
+  </joint>
+
+  <link name="base_link">
+    <visual>
+      <origin xyz="${chassis_center_x} 0.0 ${chassis_height / 2.0}" rpy="0.0 0.0 0.0"/>
+      <geometry>
+        <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+      <material name="chassis_blue"/>
+    </visual>
+    <collision>
+      <origin xyz="${chassis_center_x} 0.0 ${chassis_height / 2.0}" rpy="0.0 0.0 0.0"/>
+      <geometry>
+        <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+    </collision>
+    <xacro:inertial_box mass="2.2" x="${chassis_length}" y="${chassis_width}" z="${chassis_height}">
+      <origin xyz="${chassis_center_x} 0.0 ${chassis_height / 2.0}" rpy="0.0 0.0 0.0"/>
+    </xacro:inertial_box>
+  </link>
+
+  <!-- Drive wheel macro -->
+  <xacro:macro name="drive_wheel" params="prefix reflect">
+    <link name="${prefix}_wheel_link">
+      <visual>
+        <origin xyz="0.0 0.0 0.0" rpy="${pi / 2.0} 0.0 0.0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+        <material name="wheel_dark"/>
+      </visual>
+      <collision>
+        <origin xyz="0.0 0.0 0.0" rpy="${pi / 2.0} 0.0 0.0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+      </collision>
+      <xacro:inertial_cylinder mass="0.25" length="${wheel_width}" radius="${wheel_radius}">
+        <origin xyz="0.0 0.0 0.0" rpy="${pi / 2.0} 0.0 0.0"/>
+      </xacro:inertial_cylinder>
+    </link>
+
+    <joint name="${prefix}_wheel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${prefix}_wheel_link"/>
+      <origin xyz="0.0 ${reflect * (wheel_separation / 2.0)} 0.0" rpy="0.0 0.0 0.0"/>
+      <axis xyz="0.0 1.0 0.0"/>
+      <dynamics damping="0.02" friction="0.01"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:drive_wheel prefix="left" reflect="1.0"/>
+  <xacro:drive_wheel prefix="right" reflect="-1.0"/>
+
+  <!-- Front passive low-friction caster touching z=0 ground plane -->
+  <joint name="caster_wheel_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="caster_wheel_link"/>
+    <origin xyz="${caster_x} 0.0 ${-(wheel_radius - caster_radius)}" rpy="0.0 0.0 0.0"/>
+  </joint>
+
+  <link name="caster_wheel_link">
+    <visual>
+      <geometry>
+        <sphere radius="${caster_radius}"/>
+      </geometry>
+      <material name="caster_silver"/>
+    </visual>
+    <collision>
+      <geometry>
+        <sphere radius="${caster_radius}"/>
+      </geometry>
+    </collision>
+    <xacro:inertial_sphere mass="0.10" radius="${caster_radius}">
+      <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/>
+    </xacro:inertial_sphere>
+  </link>
+
+  <!-- IMU centered over drive axle -->
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="${imu_x} ${imu_y} ${imu_z}" rpy="0.0 0.0 0.0"/>
+  </joint>
+
+  <link name="imu_link">
+    <visual>
+      <geometry>
+        <box size="0.030 0.030 0.012"/>
+      </geometry>
+      <material name="sensor_black"/>
+    </visual>
+    <xacro:inertial_box mass="0.02" x="0.030" y="0.030" z="0.012">
+      <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/>
+    </xacro:inertial_box>
+  </link>
+
+  <!-- TA-approved RGB-D camera mount (camera_z is measured from ground/base_footprint) -->
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="camera_link"/>
+    <origin xyz="${camera_x} 0.0 ${camera_z - wheel_radius}" rpy="0.0 ${camera_pitch_rad} 0.0"/>
+  </joint>
+
+  <link name="camera_link">
+    <visual>
+      <geometry>
+        <box size="0.025 0.090 0.025"/>
+      </geometry>
+      <material name="sensor_black"/>
+    </visual>
+    <collision>
+      <geometry>
+        <box size="0.025 0.090 0.025"/>
+      </geometry>
+    </collision>
+    <xacro:inertial_box mass="0.08" x="0.025" y="0.090" z="0.025">
+      <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/>
+    </xacro:inertial_box>
+  </link>
+
+  <!-- REP-103 optical frame: +z forward, +x right, +y down -->
+  <joint name="camera_optical_joint" type="fixed">
+    <parent link="camera_link"/>
+    <child link="camera_optical_frame"/>
+    <origin xyz="0.0 0.0 0.0" rpy="${-pi / 2.0} 0.0 ${-pi / 2.0}"/>
+  </joint>
+
+  <link name="camera_optical_frame"/>
+
+  <!-- Gazebo Fortress simulation plugins & sensors -->
+  <xacro:include filename="$(find optimus_description)/urdf/optimus_gazebo.xacro"/>
+
+</robot>

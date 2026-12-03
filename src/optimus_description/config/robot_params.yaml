@@ -1,0 +1,20 @@
+# Configurable baseline robot geometry & safety margins (REP-103 meters/degrees)
+# Externalized so tightening outer robot_width (e.g., 0.24 -> 0.19 m) for hardware
+# requires zero changes to planning, control, or URDF structure.
+optimus:
+  geometry:
+    robot_width: 0.240          # Outer wheel-to-wheel envelope = wheel_separation + wheel_width
+    wheel_separation: 0.215     # Center-to-center rear wheel track [m]
+    wheel_width: 0.025          # Tire width [m]
+    wheel_radius: 0.035         # Drive wheel radius [m]
+    chassis_length: 0.280       # Body length [m]
+    chassis_width: 0.180        # Body width [m]
+    chassis_height: 0.080       # Body height [m]
+    caster_radius: 0.015        # Front passive caster radius [m]
+    camera_x: 0.130             # Forward from rear axle midpoint [m]
+    camera_z: 0.180             # Height above ground (base_footprint) [m]
+    camera_pitch_deg: 15.0      # Downward tilt angle [deg]
+    imu_x: 0.0                  # Centered over rear axle [m]
+    imu_y: 0.0
+    imu_z: 0.050                # Height above base_link [m]
+    safety_margin: 0.020        # Lateral safety margin subtracted locally in optimus_control [m]
