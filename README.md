@@ -11,6 +11,7 @@ ROS 2 Humble & Gazebo Fortress autonomous mobile robot stack for **MCT443s — D
 - **[`docs/progress.md`](docs/progress.md)** — What is already built in Milestone 1 and what each sub-team implements next.
 - **[`docs/design/v2/README.md`](docs/design/v2/README.md)** — Authoritative architecture, frozen `optimus_interfaces` (`v0.2.0`), mission FSM, and simulation specs (`v1` archived under `docs/design/v1/`).
 - **[`docs/design/v2/parallel_workflow.md`](docs/design/v2/parallel_workflow.md)** — How **Control**, **Planning**, and **Perception** develop in parallel (`dev_mode`), run [L1/L3 tests](#test-levels), and add debug/visualization tools in `optimus_eval`.
+- **[`docs/agentic_toolkit.md`](docs/agentic_toolkit.md)** — Recommended AI-agent skills and MCP servers for ROS 2, Gazebo, rosbag analysis, and workflow discipline.
 
 ---
 
@@ -95,7 +96,7 @@ See the full verification ladder in [`simulation_and_workspace.md`](docs/design/
   - `optimus_control` (C++17 `motion_controller_node`, `TrackerBase`, `VelocitySmoother`)
   - `optimus_bringup` (top-level `sim_bringup.launch.py` & `safe`/`fast`/`turbo` presets)
 - **`scripts/`** — Host setup (`setup_humble_env.sh`), mission console (`run.sh`), MCAP bag tools (`record_bag.sh`, `replay_bag.sh`).
-- **`docs/`** — Course specification PDF, [`progress.md`](docs/progress.md), and [`design/v2/`](docs/design/v2/README.md).
+- **`docs/`** — Course specification PDF, [`progress.md`](docs/progress.md), [`agentic_toolkit.md`](docs/agentic_toolkit.md), and [`design/v2/`](docs/design/v2/README.md).
 
 ---
 
