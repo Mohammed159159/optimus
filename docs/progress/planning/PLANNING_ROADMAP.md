@@ -1,7 +1,7 @@
 # Optimus Planning Sub-Team — Implementation Roadmap
 
 ## Overview
-This roadmap outlines the remaining implementation work for the Planning sub-team, based on the codebase analysis and `docs/progress.md` backlog. The Mission FSM is complete and tested; the focus now shifts to trajectory generation and integration with control.
+This roadmap outlines the remaining implementation work for the Planning sub-team, based on the codebase analysis and `docs/progress/README.md` backlog. The Mission FSM is complete and tested; the focus now shifts to trajectory generation and integration with control.
 
 ---
 
