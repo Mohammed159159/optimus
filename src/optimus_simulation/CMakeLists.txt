@@ -19,6 +19,24 @@ install(PROGRAMS
   RENAME mock_environment_node
 )
 
+install(PROGRAMS
+  scripts/mock_controller_node.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME mock_controller_node
+)
+
+install(PROGRAMS
+  scripts/gt_odom_shim_node.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME gt_odom_shim_node
+)
+
+install(PROGRAMS
+  scripts/l3_trace_node.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME l3_trace_node
+)
+
 install(DIRECTORY
   config
   worlds

@@ -19,7 +19,7 @@ behavior_planner_node:
     switch_time_s: 1.5
     switch_length_min_m: 1.2
     switch_length_max_m: 1.8
-    trigger_margin_m: 0.40
+    trigger_margin_m: 0.80             # covers tracking lag + robot half-length before obstacle
     clearance_behind_m: 0.35          # target-lane clearance window [s - behind, s + L_switch + ahead]
     clearance_ahead_m: 0.50
     pass_clearance_margin_m: 0.35     # passed obstacle rear edge must be this far behind rear axle

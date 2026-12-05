@@ -10,11 +10,14 @@ Default is **`dev_mode:=disabled`** (the full, real autonomy stack with zero moc
 
 | `dev_mode` | Nodes / Launch Included | `use_sim_time` | Team & Use Case |
 |---|---|---|---|
-| **`disabled`** *(default)* | `sim` + `estimation` + real `perception` + real `planning` + real `control` | `true` | **Integration Day & benchmarking** — full real stack, zero mocks |
-| **`control_only`** | `sim` + `estimation` + `mock_trajectory_node` + real `control` | `true` | **Control** — tune 100 Hz tracking, curvature feedforward, and speed presets without Planning/Perception |
-| **`planning_only`** | `sim` + `estimation` + `mock_environment_node` + real `planning` + real `control` | `true` | **Planning** — test 9-state FSM, lane-switch S-curves, and finish coasting/braking without Perception |
-| **`perception_sim`** | `sim` + `estimation` + real `perception` *(drive via `/cmd_vel_teleop`)* | `true` | **Perception (live Gazebo)** — live tuning against Gazebo RGB-D frames + `/environment/markers` |
+| **`disabled`** *(default)* | `sim` + real `estimation` + real `perception` + real `planning` + real `control` | `true` | **Integration Day & benchmarking** — full real stack, zero mocks |
+| **`control_only`** | `sim` + odom (`ground_truth` \| `ekf`) + `mock_trajectory_node` + real `control` | `true` | **Control** — tune tracking and speed presets without Planning/Perception |
+| **`planning_only`** | `sim` + odom (`ground_truth` \| `ekf`) + `mock_environment_node` + real `planning` + `mock_controller_node` + auto-start | `true` | **Planning L3** — one-command FSM / lane-switch / finish test without Perception, estimation, or a real controller |
+| **`estimation_only`** | `sim` + real `estimation` + `mock_trajectory_node` + `mock_controller_node` | `true` | **Estimation** — headed EKF harness against a scripted S-curve and `/ground_truth/odom` |
+| **`perception_sim`** | `sim` + real `estimation` + real `perception` *(drive via `/cmd_vel_teleop`)* | `true` | **Perception (live Gazebo)** — live tuning against Gazebo RGB-D frames + `/environment/markers` |
 | **`perception_bag`** | real `perception` only *(no Gazebo/EKF; pair with `scripts/replay_bag.sh`)* | `true` | **Perception (offline bag)** — fast, repeatable tuning over recorded Gazebo or real-world bags |
+
+Dev-mode odometry: `odom_source:=ground_truth` (default) relays `/ground_truth/odom` onto `/odometry/filtered` via `gt_odom_shim_node`, because `optimus_estimation` is not implemented yet. Switch to `odom_source:=ekf` once the EKF is functional. `mock_controller_node` is a dev stand-in for `optimus_control`; it follows `/planning/trajectory` (mode or `points`) and holds the `twist_mux` E-stop unlocked. It must never be used in `dev_mode:=disabled` or on hardware.
 
 ---
 
@@ -31,12 +34,19 @@ Default is **`dev_mode:=disabled`** (the full, real autonomy stack with zero moc
 
 ### 2.2 Planning (`optimus_planning`)
 - **L1 (`pytest`, milliseconds, no Gazebo):** Run `src/optimus_planning/test/test_mission_fsm.py` feeding synthetic `EnvironmentState` snapshots (confirmed obstacles, pass-clearance checks, `tape_lost_frames` after `progress_s >= 9.20 m`).
-- **L3 (Gazebo without Perception):**
+- **L3 (Gazebo without Perception) — one command:**
   ```bash
+  ./scripts/run_l3_planning.sh --task 2                     # headed, watch it run
+  ./scripts/run_l3_planning.sh --task 2 --verify            # wait for verdict; exit 0/1
+  ./scripts/run_l3_planning.sh --task 2 --verify --headless # CI (no GUI)
+  # equivalent to:
   ros2 launch optimus_bringup sim_bringup.launch.py task:=2 dev_mode:=planning_only
-  ./scripts/run.sh
   ```
-  `mock_environment_node` reads `/ground_truth/odom` strictly inside `optimus_simulation` (never inside autonomy packages), publishes range-gated Task 2 obstacles and tape-end loss on `/environment/state`, and exposes `/world_model/reset`.
+  Real subsystem: `optimus_planning`. Dev mocks: `mock_environment_node` (perception), `gt_odom_shim_node` (`odom_source:=ground_truth`, estimation), and `mock_controller_node` (control). `auto_start:=true` fires `/mission/start` once the planner is `READY` (after a 2 s settle). `l3_trace_node` prints the live state/mode trace and a greppable `L3 VERDICT: PASS|FAIL` line plus the evaluator `SCORECARD` (including `collisions=` and `min_obs_clr=`); `--verify` turns that into an exit code. The mock controller mirrors the planner's `L_switch = clamp(v * switch_time_s, min, max)` so the S-curve finishes before the obstacle. Expected FSM trace:
+
+  `READY -> FOLLOW_RIGHT -> SWITCH_LEFT -> FOLLOW_LEFT -> SWITCH_RIGHT -> FOLLOW_RIGHT -> FINISH`
+
+  If a run shows no odom or random motion, the script's pre-flight already warns about leftover nodes and clears stale DDS shared memory on every start; to do it by hand, `pkill -KILL -f '<ws>/install/optimus_'` then `rm -f /dev/shm/fastrtps_* /dev/shm/sem.fastrtps_*`. `mock_environment_node` reads `/ground_truth/odom` strictly inside `optimus_simulation` (never inside autonomy packages), publishes range-gated Task 2 obstacles and tape-end loss on `/environment/state`, and exposes `/world_model/reset`. Switch to real odometry with `odom_source:=ekf` and to real control with `mock_controller:=false` once those subsystems are implemented.
 
 ### 2.3 Perception (`optimus_perception`) — Three Workflows
 Because `optimus_perception` only reads `/camera/image_raw`, `/camera/depth/image_raw`, `/camera/camera_info`, and `/odometry/filtered`, the exact same code runs across three sources:

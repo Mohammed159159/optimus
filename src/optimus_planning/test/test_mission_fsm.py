@@ -164,6 +164,28 @@ def test_resume_follow_left_after_stop():
     assert fsm.state == S.FOLLOW_LEFT
 
 
+def test_resume_follow_left_reached_via_switch():
+    """Stop/start round-trip while legitimately in FOLLOW_LEFT resumes that lane.
+
+    Unlike ``test_resume_follow_left_after_stop`` (which forces the state), this
+    reaches FOLLOW_LEFT through the real obstacle-triggered switch so the resume
+    path is exercised with the run memory that a real mission would have.
+    """
+    fsm = _running_fsm()
+    obs = [_obs(1, 3.37, Lane.RIGHT)]  # x_front - d_trigger(1.0) = 3.37 - 1.90 = 1.47
+    fsm.step(_env(1.6, obs), RobotSnapshot(speed=1.0))
+    assert fsm.state == S.SWITCH_LEFT
+    fsm.step(_env(2.2, obs), RobotSnapshot(speed=1.0, lateral_offset=0.38))
+    assert fsm.state == S.FOLLOW_LEFT
+
+    assert fsm.request_stop()
+    assert fsm._resume_state == S.FOLLOW_LEFT
+    fsm.step(_env(2.3))  # STOPPED holds until a fresh start
+    assert fsm.state == S.STOPPED
+    assert fsm.request_start()
+    assert fsm.state == S.FOLLOW_LEFT
+
+
 def test_interrupted_switch_reverts_to_source_lane_and_redecides():
     fsm = _running_fsm()
     obs = [_obs(1, 3.37, Lane.RIGHT)]
@@ -203,6 +225,35 @@ def test_task2_full_sequence_is_obstacle_triggered(x1, x2):
     s_right = trace[2][0]
     assert s_left == pytest.approx(x1 - d_trig, abs=0.06)
     assert s_right == pytest.approx(x2 - d_trig, abs=0.06)
+
+
+def test_task2_back_and_forth_left_right_left():
+    """Left -> right -> left weave: each switch is obstacle-triggered and the
+    pass-clearance lock defers the third switch until the LEFT-lane obstacle clears."""
+    fsm = _running_fsm()
+    o1 = _obs(1, 3.90, Lane.RIGHT)
+    o2 = _obs(2, 6.90, Lane.LEFT)    # x_front - d_trigger = 5.00
+    o3 = _obs(3, 9.40, Lane.RIGHT)   # x_front - d_trigger = 7.50
+
+    trace = []
+
+    def step(s, obstacles=(), lat=0.0):
+        fsm.step(_env(s, obstacles), RobotSnapshot(speed=1.0, lateral_offset=lat))
+        trace.append(fsm.state)
+
+    step(2.05, [o1])                    # RIGHT  -> SWITCH_LEFT
+    step(2.85, [o1], lat=0.40)          # align into LEFT
+    step(5.05, [o2], lat=0.40)          # LEFT   -> SWITCH_RIGHT
+    step(5.85, [o2], lat=0.0)           # align back into RIGHT
+    step(7.55, [o3])                    # RIGHT  -> SWITCH_LEFT (lock cleared at s>=7.45)
+    step(8.35, [o3], lat=0.40)          # align back into LEFT
+
+    assert trace == [
+        S.SWITCH_LEFT, S.FOLLOW_LEFT,
+        S.SWITCH_RIGHT, S.FOLLOW_RIGHT,
+        S.SWITCH_LEFT, S.FOLLOW_LEFT,
+    ]
+    assert fsm.state == S.FOLLOW_LEFT
 
 
 def test_no_switch_before_trigger_window_even_if_obstacle_visible():
@@ -311,6 +362,22 @@ def test_tape_end_rollout_measured_from_first_lost_frame():
     assert fsm.tape_end_s == pytest.approx(9.60, abs=0.051)
     assert s == pytest.approx(9.60 + 0.65, abs=0.06)
     assert s < 10.0 + 0.35
+    assert 'tape end' in fsm.status_message
+
+
+def test_task2_tape_end_finish():
+    """Task 2 obeys the same gated tape-end rule (lane logic must not block finish)."""
+    fsm = _running_fsm(task_mode=2)
+    s, lost = 9.40, 0
+    for _ in range(100):
+        if fsm.state == S.FINISH:
+            break
+        s += 0.05
+        lost = lost + 1 if s >= 9.60 else 0
+        fsm.step(_env(s, tape_lost_frames=lost))
+    assert fsm.state == S.FINISH
+    assert fsm.tape_end_s == pytest.approx(9.60, abs=0.051)
+    assert s == pytest.approx(9.60 + 0.65, abs=0.06)
     assert 'tape end' in fsm.status_message
 
 

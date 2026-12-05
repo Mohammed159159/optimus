@@ -61,8 +61,15 @@ source /opt/ros/humble/setup.bash
 4. **Launch Gazebo simulation** (full stack by default, or isolate your sub-team with `dev_mode`):
    ```bash
    ros2 launch optimus_bringup sim_bringup.launch.py task:=2 dev_mode:=disabled
-   # Isolated modes: control_only | planning_only | perception_sim | perception_bag
+   # Isolated modes: control_only | planning_only | estimation_only | perception_sim | perception_bag
    ```
+   Planning L3 is a single command (headed, auto-start, no manual estop/teleop):
+   ```bash
+   ./scripts/run_l3_planning.sh --task 2                      # watch it run in Gazebo
+   ./scripts/run_l3_planning.sh --task 2 --verify             # wait for PASS/FAIL, exit 0/1
+   ./scripts/run_l3_planning.sh --task 2 --verify --headless  # CI
+   ```
+   Ctrl-C stops it cleanly; the same command re-runs it.
 5. **Control a run interactively** (`[s]` Start, `[x]` Stop, `[r]` Reset/Next Run, `[q]` Quit):
    ```bash
    ./scripts/run.sh
@@ -75,7 +82,7 @@ source /opt/ros/humble/setup.bash
 The `L1`/`L3` labels are verification levels, not package names or test frameworks:
 
 - **L1 — algorithm unit tests:** Fast `pytest` or GTest checks of each pure C++/Python algorithm core, using synthetic inputs and **no ROS 2 runtime or Gazebo**. Run these with `colcon test`.
-- **L3 — isolated Gazebo closed-loop tests:** One real subsystem at a time connected to Gazebo through a mock for the missing upstream/downstream subsystem. The `dev_mode` launch modes `control_only`, `planning_only`, `perception_sim`, and `perception_bag` provide these tests; they validate behavior in a simulated, closed loop rather than just an algorithm core.
+- **L3 — isolated Gazebo closed-loop tests:** One real subsystem at a time connected to Gazebo through a mock for the missing upstream/downstream subsystem. The `dev_mode` launch modes `control_only`, `planning_only`, `estimation_only`, `perception_sim`, and `perception_bag` provide these tests; they validate behavior in a simulated, closed loop rather than just an algorithm core.
 
 For completeness, **L0** is static review, **L2** is build/launch smoke testing, and the full real-stack simulation is also exercised at **L3** with `dev_mode:=disabled`. Physical commissioning levels **L4–L6** are described in [`hardware_and_deferred.md`](docs/design/v2/hardware_and_deferred.md).
 

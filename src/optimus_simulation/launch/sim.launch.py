@@ -79,9 +79,13 @@ def generate_launch_description():
         PythonExpression(["'task' + str(", task, ") + '_world.sdf'"]),
     ])
 
+    # NOTE: the world file must always be appended. The previous form
+    #   "'-r -s ' if <headless> else '-r '" + world_file
+    # parsed as `A if cond else (B + world)`, so headless runs silently
+    # dropped the world and Gazebo booted an empty `default` world.
     gz_args = PythonExpression([
-        "'-r -s ' if '", headless, "'.lower() == 'true' else '-r '",
-        " + '", world_file, "'",
+        "('-r -s ' if '", headless, "'.lower() == 'true' else '-r ') + '",
+        world_file, "'",
     ])
 
     bridge_config = os.path.join(sim_pkg, 'config', 'bridge_config.yaml')
