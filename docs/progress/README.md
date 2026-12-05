@@ -6,8 +6,8 @@ This tracker summarizes what is already built in Milestone 1 and what each sub-t
 
 ## Completed So Far (Milestone 1 — 9-Package ROS 2 Skeleton Anchored)
 
-- **Step 1: Reproducible Humble host setup ([`scripts/setup_humble_env.sh`](../scripts/setup_humble_env.sh)) — Done**
-- **Step 2: Frozen `optimus_interfaces` (`v0.2.0`, 7 messages) — Done** ([`interfaces.md`](./design/v2/interfaces.md))
+- **Step 1: Reproducible Humble host setup ([`scripts/setup_humble_env.sh`](../../scripts/setup_humble_env.sh)) — Done**
+- **Step 2: Frozen `optimus_interfaces` (`v0.2.0`, 7 messages) — Done** ([`interfaces.md`](../design/v2/interfaces.md))
 - **Step 3: `optimus_description` + `optimus_simulation` — Done**
   Parameterized URDF/Xacro, Task 1 & Task 2 Gazebo Fortress worlds, `ros_gz_bridge` + `ros_gz_image`, `twist_mux`, and Gazebo-only dev mocks (`mock_trajectory_node`, `mock_environment_node`).
 - **Step 4: `optimus_eval` (Centralized Evaluation, HUDs & Debug Tools) — Done**
@@ -19,13 +19,13 @@ This tracker summarizes what is already built in Milestone 1 and what each sub-t
   - `optimus_planning` (`ament_python`): thin-shell `behavior_planner_node` (9-state `MissionFSM`, `/mission/status`, `/mission/start|stop|reset`), pure-Python `TrajectoryGeneratorBase`, and `test/test_mission_fsm.py`.
   - `optimus_control` (`ament_cmake`, C++17): thin-shell `motion_controller_node` (`rclcpp::create_timer` + `now == 0` / `dt <= 0` guards + `0.25 s` watchdog), pure-C++ `TrackerBase` & `VelocitySmoother`, and `test/test_tracker_core.cpp` (GTest).
 - **Step 7: `optimus_bringup` & Operator Scripts — Done**
-  `sim_bringup.launch.py` wiring all packages with fail-fast `dev_mode` isolation (`disabled | control_only | planning_only | perception_sim | perception_bag`), speed profile configs (`safe`/`fast`/`turbo`), interactive console [`scripts/run.sh`](../scripts/run.sh), [`scripts/record_bag.sh`](../scripts/record_bag.sh), and [`scripts/replay_bag.sh`](../scripts/replay_bag.sh).
+  `sim_bringup.launch.py` wiring all packages with fail-fast `dev_mode` isolation (`disabled | control_only | planning_only | perception_sim | perception_bag`), speed profile configs (`safe`/`fast`/`turbo`), interactive console [`scripts/run.sh`](../../scripts/run.sh), [`scripts/record_bag.sh`](../../scripts/record_bag.sh), and [`scripts/replay_bag.sh`](../../scripts/replay_bag.sh).
 
 ---
 
 ## Next Up — What Needs to Be Implemented (Parallel Sub-Team Backlog)
 
-Because `optimus_interfaces` (`v0.2.0`) is frozen, each sub-team works in parallel using its own `dev_mode` and L1 tests (see [`docs/design/v2/parallel_workflow.md`](./design/v2/parallel_workflow.md)):
+Because `optimus_interfaces` (`v0.2.0`) is frozen, each sub-team works in parallel using its own `dev_mode` and L1 tests (see [`docs/design/v2/parallel_workflow.md`](../design/v2/parallel_workflow.md)):
 
 ### 1. Perception (`optimus_perception`)
 - Implement `LaneDetectorBase` backends (`threshold_centroid`, `ipm_sliding_window`) populating `tape_offsets_y[]` for Task 2's 3-tape layout and `/perception/debug_image`.
@@ -49,7 +49,7 @@ Because `optimus_interfaces` (`v0.2.0`) is frozen, each sub-team works in parall
 - On **Integration Day**, launch the full real stack (`dev_mode:=disabled`), run `./scripts/run.sh`, and tune speed presets against `optimus_eval`.
 
 ### 5. Milestone 2 (Hardware) & Deferred Deliverables
-Tracked in [`docs/design/v2/hardware_and_deferred.md`](./design/v2/hardware_and_deferred.md):
+Tracked in [`docs/design/v2/hardware_and_deferred.md`](../design/v2/hardware_and_deferred.md):
 - Physical AMR build & `optimus_hardware` driver (MCU 200–500 Hz velocity PID + 200 ms firmware watchdog, udev rules, 6-DOF IMU).
 - Complete `hw_evaluator_node` + `hw_hud_node` in `optimus_eval` and run the L4–L6 commissioning ladder.
 - Optional MATLAB/Simulink bonus (`matlab/`), mathematical modeling write-up, Team Responsibility Sheet (§9.4), Technical Report (§9.1), and 5–10 min Video (§9.3).

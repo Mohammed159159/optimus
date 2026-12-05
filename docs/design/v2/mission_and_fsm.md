@@ -27,22 +27,28 @@ This document defines the deterministic Finite State Machine in `behavior_planne
 ```mermaid
 stateDiagram-v2
     [*] --> IDLE
-    IDLE --> READY : reset & health checks pass
+    IDLE --> READY : /environment/state & /odometry/filtered fresh (automatic)
     READY --> FOLLOW_RIGHT : /mission/start
 
-    FOLLOW_RIGHT --> SWITCH_LEFT : [Task 2] confirmed right-lane obstacle in trigger window & left lane clear
-    SWITCH_LEFT --> FOLLOW_LEFT : lateral progress reached left lane & yaw aligned
-    FOLLOW_LEFT --> SWITCH_RIGHT : [Task 2] Obstacle 1 cleared & confirmed left-lane obstacle in trigger window & right lane clear
-    SWITCH_RIGHT --> FOLLOW_RIGHT : lateral progress reached right lane & yaw aligned
+    FOLLOW_RIGHT --> SWITCH_LEFT : [Task 2] confirmed right-lane obstacle in trigger window & left lane clear & no pass lock
+    SWITCH_LEFT --> FOLLOW_LEFT : lateral progress reached left lane & yaw aligned (or L_switch + fallback travelled)
+    FOLLOW_LEFT --> SWITCH_RIGHT : [Task 2] confirmed left-lane obstacle in trigger window & right lane clear & pass lock released
+    SWITCH_RIGHT --> FOLLOW_RIGHT : lateral progress reached right lane & yaw aligned (or L_switch + fallback travelled)
 
     FOLLOW_RIGHT --> FINISH : gated finish trigger
     FOLLOW_LEFT --> FINISH : gated finish trigger
+    SWITCH_LEFT --> FINISH : odometry backstop
+    SWITCH_RIGHT --> FINISH : odometry backstop
 
     READY --> STOPPED : /mission/stop
     FOLLOW_RIGHT --> STOPPED : /mission/stop
     SWITCH_LEFT --> STOPPED : /mission/stop
     FOLLOW_LEFT --> STOPPED : /mission/stop
     SWITCH_RIGHT --> STOPPED : /mission/stop
+    FINISH --> STOPPED : /mission/stop
+
+    STOPPED --> FOLLOW_RIGHT : /mission/start (stopped from READY, FOLLOW_RIGHT or SWITCH_LEFT)
+    STOPPED --> FOLLOW_LEFT : /mission/start (stopped from FOLLOW_LEFT or SWITCH_RIGHT)
 
     READY --> ERROR : sensor/EKF/world_model timeout
     FOLLOW_RIGHT --> ERROR : sensor/EKF/world_model timeout
@@ -59,6 +65,14 @@ stateDiagram-v2
 - **`MODE_STOP` (`IDLE`, `READY`, `STOPPED`, `ERROR`):** `optimus_control` commands **immediate zero `/cmd_vel`** and resets integrators — safety takes absolute priority.
 - **`MODE_FINISH` (`STATE_FINISH`):** `behavior_planner_node` latches `STATE_FINISH`, continues emitting a short straight extension of `points[]` along `track_heading` with `target_speed = 0.0`, and `optimus_control` **ramps `v -> 0` smoothly through the deceleration limiter** while holding heading so the robot does not skid or swerve across the tape at high speed. Once `|v| < v_stop_eps`, motion latches to zero until reset.
 
+### 1.4 Lifecycle & Operator Services
+- The robot starts in `STATE_IDLE`. Once `/environment/state` and `/odometry/filtered` are both fresh (`input_timeout_s`, default `0.5 s`), the FSM transitions **automatically** to `STATE_READY`.
+- `/mission/start` from `READY` transitions to `FOLLOW_RIGHT` (run memory cleared, `elapsed_time_s = 0`).
+- `/mission/stop` transitions any `READY` / running / `FINISH` state to `STOPPED` (immediate zero velocity). `IDLE` and `ERROR` already hold zero velocity and are unchanged.
+- `/mission/start` from `STOPPED` **resumes the previous lane**: `FOLLOW_*` resumes as-is; an interrupted `SWITCH_*` reverts to its **source** lane's `FOLLOW_*`, drops that switch's pass lock, and re-decides on the next tick. A run stopped from `FINISH` is not resumable. Start is rejected while inputs are stale.
+- `/mission/reset` transitions any state to `IDLE` (run memory cleared); `READY` is then re-armed automatically.
+- `elapsed_time_s` accumulates only while running and is frozen in `STOPPED` / `FINISH`.
+
 ---
 
 ## 2. Gated Two-Signal Finish Detection (Never Stop at `9.9 m`)
@@ -70,6 +84,7 @@ Use a **gated two-signal finish rule** in `behavior_planner_node` driven by `/en
 1. **Arming Gate (`progress_s >= finish_arm_x`, default `9.2 m`):**
    - Ignore all finish triggers until `EnvironmentState.progress_s >= finish_arm_x`.
 2. **Primary Trigger — Tape-End + Calibrated Rollout (enabled via `use_tape_end_finish: true`):**
+   - `s_tape_end` is recorded at the **first** lost frame (not at confirmation), so the `N`-frame confirmation delay (`~0.25 m` at `1 m/s`, `20 Hz`) does not push the rollout past the backstop. It is cleared if the tapes reappear before confirmation (glare dropout) and clamped to `>= finish_arm_x`.
    - While `progress_s >= finish_arm_x`, if `EnvironmentState.tape_lost_frames >= finish_tape_lost_frames` (e.g., `5` consecutive frames with `left_tape_detected == false` and `right_tape_detected == false`), record `s_tape_end = progress_s` and roll straight for `camera_near_roi_offset + finish_margin` (e.g., `0.40 m + 0.25 m`) so the **entire chassis** clears `10.0 m`, then transition to `STATE_FINISH`.
 3. **Odometry Backstop (`progress_s >= 10.0 + finish_overshoot_x`, default `10.35 m`):**
    - Unconditionally forces `STATE_FINISH` even if track tape extends beyond `10.0 m` (as in the `10.5 m` Gazebo world) or if tape-end detection misses. The `0.35 m` margin absorbs up to ~3% slip plus start-line alignment tolerance.

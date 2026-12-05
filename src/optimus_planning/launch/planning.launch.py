@@ -42,6 +42,11 @@ def generate_launch_description():
         default_value='quintic_spline',
         description='Trajectory generator (step_offset | cubic_spline | quintic_spline)',
     )
+    input_timeout_arg = DeclareLaunchArgument(
+        'input_timeout_s',
+        default_value='0.5',
+        description='Staleness timeout for /environment/state and /odometry/filtered -> ERROR',
+    )
 
     planner_node = Node(
         package='optimus_planning',
@@ -53,6 +58,8 @@ def generate_launch_description():
             {
                 'task_mode': PythonExpression(['int(', LaunchConfiguration('task'), ')']),
                 'planner_algo': LaunchConfiguration('planner_algo'),
+                'input_timeout_s': PythonExpression(
+                    ['float(', LaunchConfiguration('input_timeout_s'), ')']),
                 'use_sim_time': LaunchConfiguration('use_sim_time'),
             },
         ],
@@ -62,5 +69,6 @@ def generate_launch_description():
         task_arg,
         use_sim_time_arg,
         planner_algo_arg,
+        input_timeout_arg,
         planner_node,
     ])

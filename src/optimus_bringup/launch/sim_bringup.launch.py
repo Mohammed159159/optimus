@@ -31,6 +31,7 @@ VALID_DEV_MODES = (
     'disabled',
     'control_only',
     'planning_only',
+    'estimation_only',
     'perception_sim',
     'perception_bag',
 )
@@ -91,6 +92,9 @@ def _launch_setup(context, *_args, **_kwargs):
             'task': task,
             'use_sim_time': use_sim_time,
             'planner_algo': LaunchConfiguration('planner_algo'),
+            # Dev benches start Gazebo + nodes together; tolerate sim-clock
+            # settle transients instead of latching a sticky ERROR.
+            'input_timeout_s': '3.0' if dev_mode == 'planning_only' else '0.5',
         }.items(),
     )
 
@@ -104,6 +108,47 @@ def _launch_setup(context, *_args, **_kwargs):
 
     task_int = int(task.perform(context))
     use_sim_bool = use_sim_time.perform(context).lower() == 'true'
+    odom_source = LaunchConfiguration('odom_source').perform(context).strip()
+    auto_start_bool = LaunchConfiguration('auto_start').perform(context).lower() == 'true'
+    mock_controller_bool = (
+        LaunchConfiguration('mock_controller').perform(context).lower() == 'true'
+    )
+    trace_bool = LaunchConfiguration('trace').perform(context).lower() == 'true'
+
+    if odom_source not in ('ground_truth', 'ekf'):
+        raise RuntimeError(
+            f"Invalid odom_source: '{odom_source}'. Valid options: ground_truth, ekf"
+        )
+
+    gt_odom_shim_node = Node(
+        package='optimus_simulation',
+        executable='gt_odom_shim_node',
+        name='gt_odom_shim_node',
+        output='screen',
+        parameters=[{'use_sim_time': use_sim_bool}],
+    )
+
+    # Dev L3 one-node stand-in for optimus_control: follows /planning/trajectory
+    # (mode or points), unlocks the twist_mux E-stop, and optionally auto-starts.
+    mock_controller_node = Node(
+        package='optimus_simulation',
+        executable='mock_controller_node',
+        name='mock_controller_node',
+        output='screen',
+        parameters=[{
+            'task': task_int,
+            'lane_width': 0.40,
+            'cruise_speed': 0.50,
+            'switch_length_m': 0.0,  # auto: mirror planner L_switch at v
+            'lookahead_m': 0.50,
+            'auto_start': auto_start_bool,
+            'use_sim_time': use_sim_bool,
+        }],
+    )
+
+    # Odometry feed: real EKF when implemented, otherwise a GT relay so the
+    # planner can arm in dev benches.
+    odom_launch = gt_odom_shim_node if odom_source == 'ground_truth' else est_launch
 
     mock_trajectory_node = Node(
         package='optimus_simulation',
@@ -131,12 +176,39 @@ def _launch_setup(context, *_args, **_kwargs):
         }],
     )
 
+    # Dev-only observer: prints the FSM trace and a greppable PASS/FAIL verdict.
+    l3_trace_node = Node(
+        package='optimus_simulation',
+        executable='l3_trace_node',
+        name='l3_trace_node',
+        output='screen',
+        parameters=[{
+            'task': task_int,
+            'timeout_s': 90.0,
+            'use_sim_time': use_sim_bool,
+        }],
+    )
+
     if dev_mode == 'disabled':
         return [sim_launch, est_launch, perc_launch, plan_launch, ctrl_launch]
     if dev_mode == 'control_only':
-        return [sim_launch, est_launch, mock_trajectory_node, ctrl_launch]
+        # Real control + mock planner trajectory. Odometry is selected by
+        # odom_source (GT relay until the EKF is implemented).
+        return [sim_launch, odom_launch, mock_trajectory_node, ctrl_launch]
     if dev_mode == 'planning_only':
-        return [sim_launch, est_launch, mock_environment_node, plan_launch, ctrl_launch]
+        # Real planning is the only real subsystem under test; perception,
+        # estimation, and control are explicit dev mocks.
+        nodes = [sim_launch, odom_launch, mock_environment_node, plan_launch]
+        if mock_controller_bool:
+            nodes.append(mock_controller_node)
+        if trace_bool:
+            nodes.append(l3_trace_node)
+        return nodes
+    if dev_mode == 'estimation_only':
+        # Real EKF against a scripted S-curve. The GT-driven mock controller
+        # moves the robot so /odometry/filtered can be compared with
+        # /ground_truth/odom.
+        return [sim_launch, est_launch, mock_trajectory_node, mock_controller_node]
     if dev_mode == 'perception_sim':
         return [sim_launch, est_launch, perc_launch]
     return [perc_launch]
@@ -148,7 +220,37 @@ def generate_launch_description():
             'dev_mode', default_value='disabled',
             description=(
                 'Parallel team isolation mode '
-                '(disabled | control_only | planning_only | perception_sim | perception_bag)'
+                '(disabled | control_only | planning_only | estimation_only | '
+                'perception_sim | perception_bag)'
+            ),
+        ),
+        DeclareLaunchArgument(
+            'odom_source', default_value='ground_truth',
+            description=(
+                "Odometry feed for dev modes: 'ground_truth' relays "
+                '/ground_truth/odom onto /odometry/filtered (until EKF is '
+                "implemented), 'ekf' runs robot_localization"
+            ),
+        ),
+        DeclareLaunchArgument(
+            'auto_start', default_value='true',
+            description=(
+                'Dev benches: auto-call /mission/start once the planner reports '
+                'ready_for_start'
+            ),
+        ),
+        DeclareLaunchArgument(
+            'mock_controller', default_value='true',
+            description=(
+                'planning_only: drive via the dev mock controller (mode/points '
+                'follower) instead of the real control node'
+            ),
+        ),
+        DeclareLaunchArgument(
+            'trace', default_value='true',
+            description=(
+                'planning_only: run l3_trace_node (prints the FSM trace and a '
+                'PASS/FAIL verdict)'
             ),
         ),
         DeclareLaunchArgument(

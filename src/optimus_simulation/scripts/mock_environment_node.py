@@ -54,10 +54,16 @@ class MockEnvironmentNode(Node):
         self.declare_parameter('task', 1)
         self.declare_parameter('detection_range_m', 3.5)
         self.declare_parameter('publish_rate_hz', 20.0)
+        # Tape leaves the camera's near ROI when base_footprint is this far before tape end.
+        self.declare_parameter('tape_length_m', 10.0)
+        self.declare_parameter('camera_near_roi_offset_m', 0.40)
 
         self._task = int(self.get_parameter('task').value)
         self._detection_range_m = float(self.get_parameter('detection_range_m').value)
         rate_hz = max(1.0, float(self.get_parameter('publish_rate_hz').value))
+        self._tape_lost_at_s = float(self.get_parameter('tape_length_m').value) - float(
+            self.get_parameter('camera_near_roi_offset_m').value
+        )
 
         self._origin_x = 0.0
         self._origin_y = 0.0
@@ -126,7 +132,7 @@ class MockEnvironmentNode(Node):
 
     def _tick_cb(self) -> None:
         progress_s = max(0.0, self._robot_x - self._origin_x)
-        past_tape_end = progress_s >= 9.80
+        past_tape_end = progress_s >= self._tape_lost_at_s
         if past_tape_end:
             self._tape_lost_frames += 1
         else:

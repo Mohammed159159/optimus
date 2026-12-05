@@ -18,10 +18,27 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 
-"""Pure-Python 9-state Mission FSM skeleton (zero rclpy imports)."""
+"""
+Pure-Python 9-state Mission FSM (zero rclpy imports).
 
-from dataclasses import dataclass
+Implements docs/design/v2/mission_and_fsm.md and implementation_notes.md §4.2:
+
+* Lifecycle (§1.4): IDLE -> READY automatically once inputs are fresh,
+  /mission/start -> FOLLOW_RIGHT, /mission/stop -> STOPPED, start from STOPPED
+  resumes the previous FOLLOW_* lane (an interrupted SWITCH_* reverts to its
+  source lane and re-decides), /mission/reset -> IDLE.
+* Task 2 lane switches are triggered strictly by confirmed obstacles inside the
+  speed-adaptive window d_trigger(v) = L_switch(v) + margin (never by fixed x).
+* Adjacent-lane clearance check and pass-clearance lock (back-to-back safety).
+* Gated two-signal finish rule (arming gate + tape-end rollout + odometry backstop).
+
+All longitudinal quantities (progress_s, Obstacle.x_front) are distances along
+the track frame from the run origin.
+"""
+
+from dataclasses import dataclass, field
 from enum import IntEnum
+from typing import List, Optional
 
 
 class MissionState(IntEnum):
@@ -48,71 +65,202 @@ class TrajectoryMode(IntEnum):
     FINISH = 4
 
 
+class Lane(IntEnum):
+    """Lane ids matching optimus_interfaces/msg/Obstacle LANE_* constants."""
+
+    UNKNOWN = 0
+    RIGHT = 1
+    LEFT = 2
+    BOTH = 3
+
+
+RUNNING_STATES = (
+    MissionState.FOLLOW_RIGHT,
+    MissionState.SWITCH_LEFT,
+    MissionState.FOLLOW_LEFT,
+    MissionState.SWITCH_RIGHT,
+)
+
+
 @dataclass
 class MissionFSMConfig:
     """Mission FSM parameters (externalized from planning_params.yaml)."""
 
     task_mode: int = 1
+    # Gated two-signal finish rule
+    track_length_m: float = 10.0
     finish_arm_x: float = 9.20
     finish_overshoot_x: float = 0.35
     use_tape_end_finish: bool = True
     finish_tape_lost_frames: int = 5
     tape_end_rollout_m: float = 0.65
+    # Speed-adaptive switch trigger: L_switch(v) = clamp(v * switch_time_s, min, max)
+    switch_time_s: float = 1.5
+    switch_length_min_m: float = 1.2
+    switch_length_max_m: float = 1.8
+    trigger_margin_m: float = 0.40
+    # Adjacent-lane clearance window [s - behind, s + L_switch + ahead]
+    clearance_behind_m: float = 0.35
+    clearance_ahead_m: float = 0.50
+    # Pass-clearance lock
     pass_clearance_margin_m: float = 0.35
+    rear_axle_offset_m: float = 0.0     # rear axle distance behind base_footprint
+    # Switch completion
+    default_lane_width_m: float = 0.40
+    switch_lateral_tol_m: float = 0.05
+    switch_heading_tol_rad: float = 0.10
+    switch_fallback_extra_m: float = 0.30
+
+
+@dataclass
+class ObstacleSnapshot:
+    """Plain copy of a tracked Obstacle (longitudinal values in track s)."""
+
+    id: int
+    x_front: float
+    length: float
+    lane_id: int
+    confirmed: bool = True
+
+    @property
+    def x_rear(self) -> float:
+        """Rear edge along the track."""
+        return self.x_front + self.length
+
+
+@dataclass
+class EnvSnapshot:
+    """Plain copy of the EnvironmentState fields the FSM consumes."""
+
+    progress_s: float
+    lane_width: float = 0.40
+    tape_lost_frames: int = 0
+    obstacles: List[ObstacleSnapshot] = field(default_factory=list)
+
+
+@dataclass
+class RobotSnapshot:
+    """Robot motion relative to the track frame (right-lane centerline, +y = left)."""
+
+    speed: float = 0.0
+    lateral_offset: float = 0.0
+    heading_error: float = 0.0
+
+
+@dataclass
+class PassLock:
+    """Blocks re-entering `lane` until the passed obstacle is cleared."""
+
+    obstacle_id: int
+    lane: Lane
+    rear_edge_s: float
+
+
+def _blocks(obstacle_lane: int, lane: Lane) -> bool:
+    return obstacle_lane == lane or obstacle_lane == Lane.BOTH
+
+
+def _other(lane: Lane) -> Lane:
+    return Lane.LEFT if lane == Lane.RIGHT else Lane.RIGHT
+
+
+_FOLLOW = {Lane.RIGHT: MissionState.FOLLOW_RIGHT, Lane.LEFT: MissionState.FOLLOW_LEFT}
+_SWITCH_INTO = {Lane.LEFT: MissionState.SWITCH_LEFT, Lane.RIGHT: MissionState.SWITCH_RIGHT}
 
 
 class MissionFSM:
-    """
-    Deterministic 9-state Mission FSM for Task 1 and Task 2.
+    """Deterministic 9-state Mission FSM for Task 1 and Task 2."""
 
-    TODO(planning — docs/design/v2/mission_and_fsm.md & implementation_notes.md §4.2):
-    1. Section 8 compliance: transitions FOLLOW_RIGHT -> SWITCH_LEFT and
-       FOLLOW_LEFT -> SWITCH_RIGHT MUST trigger strictly from confirmed obstacles
-       in /environment/state within speed-adaptive d_trigger(v) = L_switch(v) + margin,
-       NEVER from hardcoded x = 4.0 m or 8.0 m positions.
-    2. Back-to-back obstacle safety (Task 2):
-       - Verify adjacent lane clearance before entering SWITCH_LEFT/SWITCH_RIGHT.
-       - Enforce pass-clearance lock until passed obstacle rear edge is behind
-         the robot's rear axle by >= pass_clearance_margin_m (0.35 m).
-    3. Gated two-signal finish rule:
-       - Ignore finish triggers while progress_s < finish_arm_x (9.20 m).
-       - Primary: tape_lost_frames >= finish_tape_lost_frames -> straight rollout
-         for tape_end_rollout_m -> FINISH.
-       - Backstop: progress_s >= 10.0 + finish_overshoot_x -> FINISH.
-    4. Mode mapping:
-       - IDLE/READY/STOPPED/ERROR -> TrajectoryMode.STOP (immediate zero /cmd_vel).
-       - FINISH -> TrajectoryMode.FINISH (smooth ramp v -> 0 along straight heading).
-    """
-
-    def __init__(self, config: MissionFSMConfig | None = None) -> None:
+    def __init__(self, config: Optional[MissionFSMConfig] = None) -> None:
         """Initialize FSM in STATE_IDLE."""
         self.config = config or MissionFSMConfig()
         self.state = MissionState.IDLE
-        self.status_message = 'Initialized in IDLE (waiting for /mission/reset)'
+        self.status_message = 'Initialized in IDLE (waiting for fresh inputs)'
+        self._sensors_healthy = False
+        self._resume_state: Optional[MissionState] = None
+        self._clear_run_memory()
 
-    def request_reset(self, sensors_healthy: bool) -> bool:
-        """Transition to READY if sensors/EKF/world_model are healthy, else IDLE."""
-        if sensors_healthy:
-            self.state = MissionState.READY
-            self.status_message = 'Armed in READY'
-            return True
-        self.state = MissionState.IDLE
-        self.status_message = 'Reset rejected: sensors or world model not ready'
-        return False
+    # ------------------------------------------------------------------ helpers
+    def _clear_run_memory(self) -> None:
+        self.pass_locks: List[PassLock] = []
+        self.switch_start_s: Optional[float] = None
+        self.switch_length_m: Optional[float] = None
+        self._switch_lock_id: Optional[int] = None
+        self.tape_end_s: Optional[float] = None
+        self._tape_end_confirmed = False
 
-    def request_start(self) -> bool:
-        """Transition READY -> FOLLOW_RIGHT."""
-        if self.state != MissionState.READY:
-            return False
-        self.state = MissionState.FOLLOW_RIGHT
-        self.status_message = 'Running Task'
+    def _set(self, state: MissionState, message: str) -> None:
+        self.state = state
+        self.status_message = message
+
+    def switch_length(self, speed: float) -> float:
+        """L_switch(v): longitudinal length of the lane-change S-curve."""
+        cfg = self.config
+        return min(max(max(speed, 0.0) * cfg.switch_time_s, cfg.switch_length_min_m),
+                   cfg.switch_length_max_m)
+
+    def trigger_distance(self, speed: float) -> float:
+        """d_trigger(v) = L_switch(v) + d_margin."""
+        return self.switch_length(speed) + self.config.trigger_margin_m
+
+    @property
+    def current_lane(self) -> Lane:
+        """Lane the robot is following (source lane while switching)."""
+        if self.state in (MissionState.FOLLOW_LEFT, MissionState.SWITCH_RIGHT):
+            return Lane.LEFT
+        return Lane.RIGHT
+
+    # --------------------------------------------------------------- services
+    def request_reset(self) -> bool:
+        """Any state -> IDLE; READY is re-armed automatically by step()."""
+        self._clear_run_memory()
+        self._resume_state = None
+        self._set(MissionState.IDLE, 'Reset to IDLE (arming READY once inputs are fresh)')
         return True
 
-    def request_stop(self) -> None:
-        """Transition any state to STOPPED."""
-        self.state = MissionState.STOPPED
-        self.status_message = 'Stopped by operator'
+    def request_start(self) -> bool:
+        """READY -> FOLLOW_RIGHT, or STOPPED -> resume previous FOLLOW_* lane."""
+        if not self._sensors_healthy:
+            self.status_message = 'Start rejected: inputs not healthy'
+            return False
+        if self.state == MissionState.READY:
+            self._clear_run_memory()
+            self._set(MissionState.FOLLOW_RIGHT, 'Running task')
+            return True
+        if self.state == MissionState.STOPPED and self._resume_state is not None:
+            resume = self._resume_state
+            self._resume_state = None
+            if resume == MissionState.READY:
+                self._clear_run_memory()
+                self._set(MissionState.FOLLOW_RIGHT, 'Running task')
+            elif resume in (MissionState.SWITCH_LEFT, MissionState.SWITCH_RIGHT):
+                # Interrupted switch: revert to the source lane and re-decide next tick.
+                source = Lane.RIGHT if resume == MissionState.SWITCH_LEFT else Lane.LEFT
+                self.pass_locks = [
+                    lk for lk in self.pass_locks if lk.obstacle_id != self._switch_lock_id
+                ]
+                self._switch_lock_id = None
+                self.switch_start_s = None
+                self.switch_length_m = None
+                self._set(_FOLLOW[source], f'Resumed in {_FOLLOW[source].name} '
+                          f'(interrupted {resume.name}, re-deciding)')
+            else:
+                self._set(resume, f'Resumed in {resume.name}')
+            return True
+        self.status_message = f'Start rejected in {self.state.name}'
+        return False
 
+    def request_stop(self) -> bool:
+        """Transition to STOPPED (immediate zero velocity), remembering resume state."""
+        if self.state in (MissionState.IDLE, MissionState.ERROR, MissionState.STOPPED):
+            self.status_message = f'Stop: already holding zero velocity in {self.state.name}'
+            return True
+        resumable = self.state == MissionState.READY or self.state in RUNNING_STATES
+        self._resume_state = self.state if resumable else None
+        self._set(MissionState.STOPPED, f'Stopped by operator (from {self.state.name})')
+        return True
+
+    # -------------------------------------------------------------------- tick
     def current_trajectory_mode(self) -> TrajectoryMode:
         """Map active MissionState to LocalTrajectory.mode."""
         mapping = {
@@ -128,17 +276,150 @@ class MissionFSM:
         }
         return mapping[self.state]
 
-    def step(self, progress_s: float, env_healthy: bool = True) -> MissionState:
-        """Advance FSM one tick (skeleton — returns current state)."""
-        if not env_healthy and self.state not in (
-            MissionState.IDLE,
-            MissionState.STOPPED,
-            MissionState.FINISH,
-        ):
-            self.state = MissionState.ERROR
-            self.status_message = 'Upstream sensor/world_model timeout'
+    def step(
+        self,
+        env: Optional[EnvSnapshot],
+        robot: Optional[RobotSnapshot] = None,
+        sensors_healthy: bool = True,
+    ) -> MissionState:
+        """Advance the FSM one planning tick."""
+        healthy = sensors_healthy and env is not None
+        self._sensors_healthy = healthy
+        robot = robot or RobotSnapshot()
+
+        if self.state == MissionState.IDLE:
+            if healthy:
+                self._set(MissionState.READY, 'Armed in READY')
             return self.state
 
-        # TODO(planning): Implement obstacle-triggered switch & gated finish transitions.
-        _ = progress_s
+        if not healthy:
+            if self.state == MissionState.READY or self.state in RUNNING_STATES:
+                self._set(MissionState.ERROR, 'Upstream sensor/world_model timeout')
+            return self.state
+
+        if self.state not in RUNNING_STATES:
+            return self.state
+
+        if self._check_finish(env):
+            return self.state
+
+        if self.config.task_mode == 2:
+            self._refresh_pass_locks(env)
+            if self.state in (MissionState.SWITCH_LEFT, MissionState.SWITCH_RIGHT):
+                self._check_switch_complete(env, robot)
+            else:
+                self._check_switch_trigger(env, robot)
         return self.state
+
+    # ------------------------------------------------------------ finish rule
+    def _check_finish(self, env: EnvSnapshot) -> bool:
+        cfg = self.config
+        s = env.progress_s
+
+        if s >= cfg.track_length_m + cfg.finish_overshoot_x:
+            self._set(MissionState.FINISH, f'FINISH: odometry backstop at s={s:.2f} m')
+            return True
+
+        if not cfg.use_tape_end_finish:
+            return False
+
+        # Record s at the FIRST lost frame (not at confirmation) so the
+        # N-frame confirmation delay does not inflate the rollout distance.
+        if env.tape_lost_frames == 0:
+            if not self._tape_end_confirmed:
+                self.tape_end_s = None
+            return False
+        if self.tape_end_s is None:
+            self.tape_end_s = s
+        if s < cfg.finish_arm_x:
+            return False  # arming gate: ignore tape loss (glare) before finish_arm_x
+
+        if env.tape_lost_frames >= cfg.finish_tape_lost_frames:
+            self._tape_end_confirmed = True
+        if not self._tape_end_confirmed:
+            return False
+
+        s_end = max(self.tape_end_s, cfg.finish_arm_x)
+        if s >= s_end + cfg.tape_end_rollout_m:
+            self._set(MissionState.FINISH,
+                      f'FINISH: tape end at s={s_end:.2f} m + rollout '
+                      f'{cfg.tape_end_rollout_m:.2f} m')
+            return True
+        return False
+
+    # ----------------------------------------------------------- lane switch
+    def _refresh_pass_locks(self, env: EnvSnapshot) -> None:
+        by_id = {o.id: o for o in env.obstacles}
+        rear_axle_s = env.progress_s - self.config.rear_axle_offset_m
+        kept = []
+        for lock in self.pass_locks:
+            obs = by_id.get(lock.obstacle_id)
+            if obs is not None:
+                lock.rear_edge_s = max(lock.rear_edge_s, obs.x_rear)
+            cleared = lock.rear_edge_s <= rear_axle_s - self.config.pass_clearance_margin_m
+            # Keep the lock of an in-progress switch until the switch completes.
+            if not cleared or lock.obstacle_id == self._switch_lock_id:
+                kept.append(lock)
+        self.pass_locks = kept
+
+    def _lane_locked(self, lane: Lane) -> bool:
+        return any(lock.lane == lane for lock in self.pass_locks
+                   if lock.obstacle_id != self._switch_lock_id)
+
+    def _target_lane_clear(self, env: EnvSnapshot, lane: Lane, l_switch: float) -> bool:
+        lo = env.progress_s - self.config.clearance_behind_m
+        hi = env.progress_s + l_switch + self.config.clearance_ahead_m
+        return not any(
+            o.confirmed and _blocks(o.lane_id, lane) and o.x_front <= hi and o.x_rear >= lo
+            for o in env.obstacles
+        )
+
+    def _check_switch_trigger(self, env: EnvSnapshot, robot: RobotSnapshot) -> None:
+        lane = self.current_lane
+        target = _other(lane)
+        s = env.progress_s
+        d_trigger = self.trigger_distance(robot.speed)
+
+        ahead = [
+            o for o in env.obstacles
+            if o.confirmed and _blocks(o.lane_id, lane) and 0.0 < o.x_front - s <= d_trigger
+        ]
+        if not ahead:
+            return
+        blocker = min(ahead, key=lambda o: o.x_front)
+
+        if self._lane_locked(target):
+            self.status_message = (f'Obstacle {blocker.id} ahead; {target.name} lane '
+                                   f'locked until passed obstacle clears')
+            return
+        l_switch = self.switch_length(robot.speed)
+        if not self._target_lane_clear(env, target, l_switch):
+            self.status_message = (f'Obstacle {blocker.id} ahead; {target.name} lane '
+                                   f'not clear, holding {lane.name}')
+            return
+
+        self.pass_locks.append(PassLock(blocker.id, lane, blocker.x_rear))
+        self._switch_lock_id = blocker.id
+        self.switch_start_s = s
+        self.switch_length_m = l_switch
+        self._set(_SWITCH_INTO[target],
+                  f'{_SWITCH_INTO[target].name}: obstacle {blocker.id} at '
+                  f'd={blocker.x_front - s:.2f} m <= d_trigger={d_trigger:.2f} m')
+
+    def _check_switch_complete(self, env: EnvSnapshot, robot: RobotSnapshot) -> None:
+        cfg = self.config
+        target = Lane.LEFT if self.state == MissionState.SWITCH_LEFT else Lane.RIGHT
+        lane_width = env.lane_width if env.lane_width > 0.0 else cfg.default_lane_width_m
+        target_y = lane_width if target == Lane.LEFT else 0.0
+
+        aligned = (abs(robot.lateral_offset - target_y) <= cfg.switch_lateral_tol_m
+                   and abs(robot.heading_error) <= cfg.switch_heading_tol_rad)
+        travelled = env.progress_s - (self.switch_start_s or env.progress_s)
+        fallback = travelled >= (self.switch_length_m or 0.0) + cfg.switch_fallback_extra_m
+
+        if aligned or fallback:
+            reason = 'aligned' if aligned else f'fallback after {travelled:.2f} m'
+            self._switch_lock_id = None
+            self.switch_start_s = None
+            self.switch_length_m = None
+            self._set(_FOLLOW[target], f'{_FOLLOW[target].name}: switch complete ({reason})')
