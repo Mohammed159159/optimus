@@ -4,9 +4,29 @@ behavior_planner_node:
     planner_algo: "quintic_spline"    # step_offset | cubic_spline | quintic_spline
     target_speed: 1.0
     plan_rate_hz: 20.0
-    finish_arm_x: 9.20
-    finish_overshoot_x: 0.35
+    input_timeout_s: 0.5              # /environment/state & /odometry/filtered staleness -> ERROR
+
+    # Gated two-signal finish rule (mission_and_fsm.md §2)
+    track_length_m: 10.0
+    finish_arm_x: 9.20                # ignore all finish triggers below this progress_s
+    finish_overshoot_x: 0.35          # odometry backstop at track_length_m + this
     use_tape_end_finish: true
-    finish_tape_lost_frames: 5
-    tape_end_rollout_m: 0.65
-    pass_clearance_margin_m: 0.35
+    finish_tape_lost_frames: 5        # consecutive both-tapes-lost frames to confirm tape end
+    tape_end_rollout_m: 0.65          # camera near-ROI offset (0.40) + finish margin (0.25)
+
+    # Speed-adaptive switch trigger (implementation_notes.md §4.2)
+    # L_switch(v) = clamp(v * switch_time_s, min, max); d_trigger = L_switch + trigger_margin_m
+    switch_time_s: 1.5
+    switch_length_min_m: 1.2
+    switch_length_max_m: 1.8
+    trigger_margin_m: 0.40
+    clearance_behind_m: 0.35          # target-lane clearance window [s - behind, s + L_switch + ahead]
+    clearance_ahead_m: 0.50
+    pass_clearance_margin_m: 0.35     # passed obstacle rear edge must be this far behind rear axle
+    rear_axle_offset_m: 0.0           # drive axle is at base_footprint (optimus.urdf.xacro)
+
+    # Switch completion (SWITCH_* -> FOLLOW_*)
+    default_lane_width_m: 0.40        # used if EnvironmentState.lane_width is 0
+    switch_lateral_tol_m: 0.05
+    switch_heading_tol_rad: 0.10
+    switch_fallback_extra_m: 0.30     # force completion after L_switch + this of travel

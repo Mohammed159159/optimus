@@ -20,10 +20,22 @@
 
 """Thin ROS 2 wrapper node for the Mission FSM and LocalTrajectory planner."""
 
+from dataclasses import fields
+import math
+
 from nav_msgs.msg import Odometry, Path
 from optimus_interfaces.msg import EnvironmentState, LocalTrajectory, MissionStatus
-from optimus_planning.core.mission_fsm import MissionFSM, MissionFSMConfig
+from optimus_planning.core.mission_fsm import (
+    EnvSnapshot,
+    MissionFSM,
+    MissionFSMConfig,
+    MissionState,
+    ObstacleSnapshot,
+    RobotSnapshot,
+    RUNNING_STATES,
+)
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 from std_srvs.srv import Trigger
@@ -36,27 +48,32 @@ class BehaviorPlannerNode(Node):
         """Declare parameters, wire pubs/subs, mission services, and 20 Hz timer."""
         super().__init__('behavior_planner_node')
 
-        self.declare_parameter('task_mode', 1)
         self.declare_parameter('planner_algo', 'quintic_spline')
         self.declare_parameter('target_speed', 1.0)
         self.declare_parameter('plan_rate_hz', 20.0)
-        self.declare_parameter('finish_arm_x', 9.20)
-        self.declare_parameter('finish_overshoot_x', 0.35)
+        self.declare_parameter('input_timeout_s', 0.5)
 
-        task_mode = int(self.get_parameter('task_mode').value)
+        # Every MissionFSMConfig field is a ROS parameter with the dataclass default.
+        defaults = MissionFSMConfig()
+        cfg_values = {}
+        for f in fields(MissionFSMConfig):
+            default = getattr(defaults, f.name)
+            self.declare_parameter(f.name, default)
+            cfg_values[f.name] = type(default)(self.get_parameter(f.name).value)
+        fsm_cfg = MissionFSMConfig(**cfg_values)
+        task_mode = fsm_cfg.task_mode
+
         self._planner_algo = str(self.get_parameter('planner_algo').value)
         self._target_speed = float(self.get_parameter('target_speed').value)
         plan_rate_hz = float(self.get_parameter('plan_rate_hz').value)
+        self._input_timeout_s = float(self.get_parameter('input_timeout_s').value)
 
-        fsm_cfg = MissionFSMConfig(
-            task_mode=task_mode,
-            finish_arm_x=float(self.get_parameter('finish_arm_x').value),
-            finish_overshoot_x=float(self.get_parameter('finish_overshoot_x').value),
-        )
         self._fsm = MissionFSM(fsm_cfg)
         self._latest_env = None
         self._latest_odom = None
-        self._start_time_s = None
+        self._env_rx_s = None
+        self._odom_rx_s = None
+        self._last_tick_s = None
         self._elapsed_time_s = 0.0
 
         # TODO(planning): Instantiate TrajectoryGeneratorBase from self._planner_algo
@@ -106,19 +123,86 @@ class BehaviorPlannerNode(Node):
             f'(task={task_mode}, planner_algo={self._planner_algo})'
         )
 
+    def _now_s(self) -> float:
+        return self.get_clock().now().nanoseconds * 1e-9
+
     def _env_cb(self, msg: EnvironmentState) -> None:
-        """Cache latest world-model snapshot."""
+        """Cache latest world-model snapshot and its receipt time."""
         self._latest_env = msg
+        self._env_rx_s = self._now_s()
 
     def _odom_cb(self, msg: Odometry) -> None:
-        """Cache latest filtered odometry."""
+        """Cache latest filtered odometry and its receipt time."""
         self._latest_odom = msg
+        self._odom_rx_s = self._now_s()
+
+    def _inputs_fresh(self, now_s: float) -> bool:
+        """Return True when both /environment/state and /odometry/filtered are recent."""
+        for rx_s in (self._env_rx_s, self._odom_rx_s):
+            if rx_s is None or now_s - rx_s > self._input_timeout_s:
+                return False
+        return True
+
+    def _env_snapshot(self) -> EnvSnapshot:
+        """Convert EnvironmentState into the FSM's plain dataclass."""
+        env = self._latest_env
+        return EnvSnapshot(
+            progress_s=env.progress_s,
+            lane_width=env.lane_width,
+            tape_lost_frames=env.tape_lost_frames,
+            obstacles=[
+                ObstacleSnapshot(
+                    id=o.id,
+                    x_front=o.x_front,
+                    length=o.length,
+                    lane_id=o.lane_id,
+                    confirmed=o.confirmed,
+                )
+                for o in env.tracked_obstacles
+            ],
+        )
+
+    def _robot_snapshot(self) -> RobotSnapshot:
+        """Robot speed, lateral offset and heading error w.r.t. the track frame."""
+        odom = self._latest_odom
+        env = self._latest_env
+        q = odom.pose.pose.orientation
+        yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        h = env.track_heading
+        x = odom.pose.pose.position.x
+        y = odom.pose.pose.position.y - env.track_y_offset
+        # Track frame: right-lane centerline through (0, track_y_offset) along h, +y left.
+        lateral = -math.sin(h) * x + math.cos(h) * y
+        heading_error = math.atan2(math.sin(yaw - h), math.cos(yaw - h))
+        return RobotSnapshot(
+            speed=odom.twist.twist.linear.x,
+            lateral_offset=lateral,
+            heading_error=heading_error,
+        )
 
     def _plan_loop(self) -> None:
         """Step FSM and publish LocalTrajectory strictly in odom + RViz Path."""
+        now_s = self._now_s()
         now_msg = self.get_clock().now().to_msg()
-        progress_s = self._latest_env.progress_s if self._latest_env is not None else 0.0
-        self._fsm.step(progress_s=progress_s, env_healthy=True)
+        healthy = self._inputs_fresh(now_s)
+        env = self._env_snapshot() if self._latest_env is not None else None
+        robot = (
+            self._robot_snapshot()
+            if self._latest_odom is not None and self._latest_env is not None
+            else None
+        )
+
+        prev_state = self._fsm.state
+        self._fsm.step(env, robot, sensors_healthy=healthy)
+        if self._fsm.state != prev_state:
+            self.get_logger().info(
+                f'{prev_state.name} -> {self._fsm.state.name}: {self._fsm.status_message}'
+            )
+
+        # elapsed_time_s accumulates only while running; frozen on FINISH/STOPPED.
+        if self._last_tick_s is not None and prev_state in RUNNING_STATES:
+            self._elapsed_time_s += max(0.0, now_s - self._last_tick_s)
+        self._last_tick_s = now_s
 
         traj = LocalTrajectory()
         traj.header.stamp = now_msg
@@ -153,9 +237,12 @@ class BehaviorPlannerNode(Node):
         self, _request: Trigger.Request, response: Trigger.Response
     ) -> Trigger.Response:
         """Handle /mission/start service."""
+        was_ready = self._fsm.state == MissionState.READY
         ok = self._fsm.request_start()
+        if ok and was_ready:
+            self._elapsed_time_s = 0.0
         if ok:
-            self._start_time_s = self.get_clock().now().nanoseconds * 1e-9
+            self.get_logger().info(f'/mission/start: {self._fsm.status_message}')
         response.success = ok
         response.message = self._fsm.status_message
         return response
@@ -164,19 +251,18 @@ class BehaviorPlannerNode(Node):
         self, _request: Trigger.Request, response: Trigger.Response
     ) -> Trigger.Response:
         """Handle /mission/stop service."""
-        self._fsm.request_stop()
-        response.success = True
+        response.success = self._fsm.request_stop()
+        self.get_logger().info(f'/mission/stop: {self._fsm.status_message}')
         response.message = self._fsm.status_message
         return response
 
     def _reset_cb(
         self, _request: Trigger.Request, response: Trigger.Response
     ) -> Trigger.Response:
-        """Handle /mission/reset service."""
-        healthy = self._latest_odom is not None and self._latest_env is not None
-        ok = self._fsm.request_reset(sensors_healthy=healthy)
-        self._start_time_s = None
+        """Handle /mission/reset service (READY is re-armed by the plan loop)."""
+        ok = self._fsm.request_reset()
         self._elapsed_time_s = 0.0
+        self.get_logger().info(f'/mission/reset: {self._fsm.status_message}')
         response.success = ok
         response.message = self._fsm.status_message
         return response
@@ -188,11 +274,12 @@ def main(args=None) -> None:
     node = BehaviorPlannerNode()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == '__main__':
