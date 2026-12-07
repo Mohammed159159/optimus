@@ -39,6 +39,7 @@ from rclpy.qos import (
     QoSProfile,
     ReliabilityPolicy,
 )
+from std_msgs.msg import Bool
 from std_srvs.srv import Trigger
 
 
@@ -137,10 +138,12 @@ class MockTrajectoryNode(Node):
         self.declare_parameter('task', 1)
         self.declare_parameter('target_speed', 0.6)
         self.declare_parameter('publish_rate_hz', 20.0)
+        self.declare_parameter('release_estop', True)
 
         self._task = int(self.get_parameter('task').value)
         self._target_speed = float(self.get_parameter('target_speed').value)
         rate_hz = max(1.0, float(self.get_parameter('publish_rate_hz').value))
+        self._release_estop = bool(self.get_parameter('release_estop').value)
 
         self._running = False
         self._state = MissionStatus.STATE_READY
@@ -164,10 +167,18 @@ class MockTrajectoryNode(Node):
             depth=1,
         )
 
+        estop_qos = QoSProfile(
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.VOLATILE,
+            history=HistoryPolicy.KEEP_LAST,
+            depth=1,
+        )
+
         self._traj_pub = self.create_publisher(
             LocalTrajectory, '/planning/trajectory', traj_qos
         )
         self._status_pub = self.create_publisher(MissionStatus, '/mission/status', status_qos)
+        self._estop_pub = self.create_publisher(Bool, '/safety/estop_active', estop_qos)
 
         self.create_service(Trigger, '/mission/start', self._start_cb)
         self.create_service(Trigger, '/mission/stop', self._stop_cb)
@@ -219,6 +230,8 @@ class MockTrajectoryNode(Node):
             traj.target_speed = 0.0
             traj.points = []
         self._traj_pub.publish(traj)
+        if self._release_estop:
+            self._estop_pub.publish(Bool(data=False))
 
         status = MissionStatus()
         status.header.stamp = now_msg

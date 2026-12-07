@@ -10,3 +10,12 @@ motion_controller_node:
     a_max: 1.5
     alpha_max: 5.0
     v_deadband: 0.0
+    v_stop_eps: 0.02
+    pid_ky: 7.5
+    pid_kpsi: 5.1
+    pid_ki: 0.0
+    pid_integral_limit: 0.5
+    pid_use_feedforward: true
+    pp_lookahead_min: 0.30
+    pp_lookahead_max: 0.90
+    pp_lookahead_gain: 0.25

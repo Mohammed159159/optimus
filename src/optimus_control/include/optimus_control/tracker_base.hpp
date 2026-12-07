@@ -22,6 +22,8 @@
 #define OPTIMUS_CONTROL__TRACKER_BASE_HPP_
 
 #include <cmath>
+#include <cstddef>
+#include <limits>
 #include <vector>
 
 namespace optimus_control
@@ -92,17 +94,39 @@ inline double wrapToPi(double angle)
 
 /// Shared live tracking-error helper in odom (docs/design/v2/implementation_notes.md §2.1).
 ///
-/// TODO(control): Implement spatial closest-point search over `points` (never index by
-/// t_from_start alone for geometric trackers) and compute REP-103 errors:
+/// Finds the spatially closest sample in `points` (never indexed by t_from_start) and
+/// computes REP-103 path-frame errors (+e_y left of path, +e_psi nose left of tangent):
 ///   e_y   = -sin(theta_r) * (x - x_r) + cos(theta_r) * (y - y_r)
 ///   e_psi = wrapToPi(theta - theta_r)
 inline TrackingError computeTrackingError(
   const RobotPose2D & pose,
   const std::vector<TrajectorySample> & points)
 {
-  (void)pose;
-  (void)points;
-  return TrackingError{};
+  TrackingError err;
+  if (points.empty()) {
+    return err;
+  }
+
+  std::size_t best_idx = 0;
+  double best_dist_sq = std::numeric_limits<double>::infinity();
+  for (std::size_t i = 0; i < points.size(); ++i) {
+    const double dx = pose.x - points[i].x;
+    const double dy = pose.y - points[i].y;
+    const double dist_sq = dx * dx + dy * dy;
+    if (dist_sq < best_dist_sq) {
+      best_dist_sq = dist_sq;
+      best_idx = i;
+    }
+  }
+
+  const TrajectorySample & ref = points[best_idx];
+  const double dx = pose.x - ref.x;
+  const double dy = pose.y - ref.y;
+
+  err.nearest_idx = best_idx;
+  err.lateral_error = -std::sin(ref.theta) * dx + std::cos(ref.theta) * dy;
+  err.heading_error = wrapToPi(pose.theta - ref.theta);
+  return err;
 }
 
 /// Pure-C++ abstract base class for swappable tracking controllers (zero rclcpp imports).

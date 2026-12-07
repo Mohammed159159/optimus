@@ -18,20 +18,34 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 // THE SOFTWARE.
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
+#include "geometry_msgs/msg/quaternion.hpp"
 #include "geometry_msgs/msg/twist.hpp"
 #include "nav_msgs/msg/odometry.hpp"
+#include "optimus_control/pid_tracker.hpp"
+#include "optimus_control/pure_pursuit_tracker.hpp"
 #include "optimus_control/tracker_base.hpp"
 #include "optimus_control/velocity_smoother.hpp"
 #include "optimus_interfaces/msg/local_trajectory.hpp"
+#include "rcl_interfaces/msg/set_parameters_result.hpp"
 #include "rclcpp/rclcpp.hpp"
 
 namespace optimus_control
 {
+
+inline double quaternionToYaw(const geometry_msgs::msg::Quaternion & q)
+{
+  const double siny_cosp = 2.0 * (q.w * q.z + q.x * q.y);
+  const double cosy_cosp = 1.0 - 2.0 * (q.y * q.y + q.z * q.z);
+  return std::atan2(siny_cosp, cosy_cosp);
+}
 
 class MotionControllerNode : public rclcpp::Node
 {
@@ -48,9 +62,19 @@ public:
     this->declare_parameter("omega_max", 3.0);
     this->declare_parameter("a_max", 2.0);
     this->declare_parameter("alpha_max", 6.0);
+    this->declare_parameter("v_deadband", 0.0);
+    this->declare_parameter("v_stop_eps", 0.02);
+    this->declare_parameter("pid_ky", 7.5);
+    this->declare_parameter("pid_kpsi", 5.1);
+    this->declare_parameter("pid_ki", 0.0);
+    this->declare_parameter("pid_integral_limit", 0.5);
+    this->declare_parameter("pid_use_feedforward", true);
+    this->declare_parameter("pp_lookahead_min", 0.30);
+    this->declare_parameter("pp_lookahead_max", 0.90);
+    this->declare_parameter("pp_lookahead_gain", 0.25);
 
     controller_type_ = this->get_parameter("controller_type").as_string();
-    control_rate_hz_ = this->get_parameter("control_rate_hz").as_double();
+    control_rate_hz_ = std::max(1.0, this->get_parameter("control_rate_hz").as_double());
     watchdog_timeout_s_ = this->get_parameter("watchdog_timeout_s").as_double();
     limits_.robot_width = this->get_parameter("robot_width").as_double();
     limits_.safety_margin = this->get_parameter("safety_margin").as_double();
@@ -58,10 +82,57 @@ public:
     limits_.omega_max = this->get_parameter("omega_max").as_double();
     limits_.a_max = this->get_parameter("a_max").as_double();
     limits_.alpha_max = this->get_parameter("alpha_max").as_double();
+    limits_.v_deadband = this->get_parameter("v_deadband").as_double();
+    v_stop_eps_ = this->get_parameter("v_stop_eps").as_double();
 
-    // TODO(control): Instantiate TrackerBase subclass from controller_type_
-    // ('pid' | 'stanley' | 'pure_pursuit' | 'mpc') and warn if control_rate_hz_
-    // is too slow for PID/Pure Pursuit or too fast for nonlinear MPC.
+    pid_gains_.k_y = this->get_parameter("pid_ky").as_double();
+    pid_gains_.k_psi = this->get_parameter("pid_kpsi").as_double();
+    pid_gains_.k_i = this->get_parameter("pid_ki").as_double();
+    pid_gains_.integral_limit = this->get_parameter("pid_integral_limit").as_double();
+    pid_gains_.use_feedforward = this->get_parameter("pid_use_feedforward").as_bool();
+    pp_params_.lookahead_min = this->get_parameter("pp_lookahead_min").as_double();
+    pp_params_.lookahead_max = this->get_parameter("pp_lookahead_max").as_double();
+    pp_params_.lookahead_gain = this->get_parameter("pp_lookahead_gain").as_double();
+
+    if (controller_type_ != "mpc" && control_rate_hz_ < 20.0) {
+      RCLCPP_WARN(
+        this->get_logger(),
+        "control_rate_hz=%.1f Hz is low for '%s' (recommend 50-100 Hz).",
+        control_rate_hz_, controller_type_.c_str());
+    } else if (controller_type_ == "mpc" && control_rate_hz_ > 30.0) {
+      RCLCPP_WARN(
+        this->get_logger(),
+        "control_rate_hz=%.1f Hz may exceed nonlinear MPC budget (recommend 15-25 Hz).",
+        control_rate_hz_);
+    }
+
+    const bool is_planned_tracker =
+      controller_type_ == "stanley" ||
+      controller_type_ == "mpc";
+    if (controller_type_ == "pid") {
+      active_controller_ = "pid";
+      tracker_ = std::make_unique<PIDTracker>(pid_gains_);
+    } else if (controller_type_ == "pure_pursuit") {
+      active_controller_ = "pure_pursuit";
+      tracker_ = std::make_unique<PurePursuitTracker>(pp_params_);
+    } else if (is_planned_tracker) {
+      active_controller_ = "pid";
+      RCLCPP_WARN(
+        this->get_logger(),
+        "controller_type='%s' is not implemented yet; falling back to 'pid'.",
+        controller_type_.c_str());
+      tracker_ = std::make_unique<PIDTracker>(pid_gains_);
+    } else {
+      active_controller_ = "pid";
+      RCLCPP_ERROR(
+        this->get_logger(),
+        "Unknown controller_type='%s'; falling back to 'pid'.",
+        controller_type_.c_str());
+      tracker_ = std::make_unique<PIDTracker>(pid_gains_);
+    }
+
+    param_cb_handle_ = this->add_on_set_parameters_callback(
+      std::bind(&MotionControllerNode::onSetParameters, this, std::placeholders::_1));
 
     auto reliable_qos = rclcpp::QoS(10).reliable();
     auto traj_qos = rclcpp::QoS(5).reliable();
@@ -88,8 +159,8 @@ public:
 
     RCLCPP_INFO(
       this->get_logger(),
-      "motion_controller_node skeleton ready (controller=%s, rate=%.1f Hz)",
-      controller_type_.c_str(), control_rate_hz_);
+      "motion_controller_node ready (controller=%s, rate=%.1f Hz, v_max=%.2f)",
+      controller_type_.c_str(), control_rate_hz_, limits_.v_max);
   }
 
 private:
@@ -101,12 +172,71 @@ private:
   void trajCallback(const optimus_interfaces::msg::LocalTrajectory::SharedPtr msg)
   {
     latest_traj_ = msg;
+    latest_samples_.clear();
+    latest_samples_.reserve(msg->points.size());
+    for (const auto & pt : msg->points) {
+      TrajectorySample sample;
+      sample.x = pt.x;
+      sample.y = pt.y;
+      sample.theta = pt.theta;
+      sample.v = pt.v;
+      sample.omega = pt.omega;
+      sample.curvature = pt.curvature;
+      sample.left_bound = pt.left_bound;
+      sample.right_bound = pt.right_bound;
+      sample.t_from_start = pt.t_from_start;
+      latest_samples_.push_back(sample);
+    }
+  }
+
+  void publishCmd(const ControlCommand & cmd)
+  {
+    geometry_msgs::msg::Twist msg;
+    msg.linear.x = cmd.v;
+    msg.angular.z = cmd.omega;
+    cmd_pub_->publish(msg);
   }
 
   void publishZeroCmd()
   {
-    geometry_msgs::msg::Twist zero_cmd;
-    cmd_pub_->publish(zero_cmd);
+    publishCmd(ControlCommand{0.0, 0.0});
+  }
+
+  void resetControllers()
+  {
+    if (tracker_) {
+      tracker_->reset();
+    }
+    smoother_.reset();
+  }
+
+  void logActiveStatus(uint8_t mode, double target_speed)
+  {
+    if (active_controller_ == "pure_pursuit") {
+      RCLCPP_INFO(
+        this->get_logger(),
+        "Controller ACTIVE [active=%s requested=%s mode=%u target_v=%.2f] | "
+        "ld_min=%.2f ld_max=%.2f ld_gain=%.2f | "
+        "v_max=%.2f w_max=%.2f a_max=%.2f alpha_max=%.2f deadband=%.2f",
+        active_controller_.c_str(), controller_type_.c_str(),
+        static_cast<unsigned int>(mode), target_speed,
+        pp_params_.lookahead_min, pp_params_.lookahead_max, pp_params_.lookahead_gain,
+        limits_.v_max, limits_.omega_max, limits_.a_max,
+        limits_.alpha_max, limits_.v_deadband);
+      return;
+    }
+
+    RCLCPP_INFO(
+      this->get_logger(),
+      "Controller ACTIVE [active=%s requested=%s mode=%u target_v=%.2f] | "
+      "ky=%.2f kpsi=%.2f ki=%.2f int_lim=%.2f ff=%s | "
+      "v_max=%.2f w_max=%.2f a_max=%.2f alpha_max=%.2f deadband=%.2f",
+      active_controller_.c_str(), controller_type_.c_str(),
+      static_cast<unsigned int>(mode), target_speed,
+      pid_gains_.k_y, pid_gains_.k_psi, pid_gains_.k_i,
+      pid_gains_.integral_limit, pid_gains_.use_feedforward ? "true" : "false",
+      limits_.v_max, limits_.omega_max, limits_.a_max,
+      limits_.alpha_max, limits_.v_deadband);
   }
 
   void controlLoop()
@@ -118,18 +248,25 @@ private:
       return;
     }
 
-    // Guard 2: handle Gazebo world reset (sim time jumps backward -> dt <= 0.0)
-    if (has_prev_time_) {
-      const double dt = (now - prev_time_).seconds();
-      if (dt <= 0.0) {
-        smoother_.reset();
-        prev_time_ = now;
-        publishZeroCmd();
-        return;
-      }
+    // Guard 2: handle startup dt and Gazebo world reset (sim time jumps backward -> dt <= 0.0)
+    if (!has_prev_time_) {
+      prev_time_ = now;
+      has_prev_time_ = true;
+      publishZeroCmd();
+      return;
+    }
+
+    const double dt = (now - prev_time_).seconds();
+    if (dt <= 0.0) {
+      resetControllers();
+      finish_latched_ = false;
+      was_active_ = false;
+      prev_time_ = now;
+      publishZeroCmd();
+      return;
     }
     prev_time_ = now;
-    has_prev_time_ = true;
+    const double safe_dt = std::min(dt, 0.2);
 
     // Guard 3: require valid upstream inputs and enforce 0.25 s staleness watchdog
     if (!latest_odom_ || !latest_traj_) {
@@ -137,32 +274,202 @@ private:
       return;
     }
 
-    // TODO(control): Enforce watchdog_timeout_s_ staleness check against
-    // latest_odom_->header.stamp and latest_traj_->header.stamp using now.
-    //
-    // TODO(control): Check trajectory mode & empty guard before tracker lookup:
-    // - MODE_STOP or points.empty(): reset tracker + smoother, publishZeroCmd() immediately.
-    // - MODE_FINISH: ramp v -> 0 smoothly through smoother_ along straight heading.
-    // - Active modes: run TrackerBase::compute() -> VelocitySmoother::smooth() -> publish.
-    publishZeroCmd();
+    const auto clock_type = this->get_clock()->get_clock_type();
+    const rclcpp::Time odom_stamp(latest_odom_->header.stamp, clock_type);
+    const rclcpp::Time traj_stamp(latest_traj_->header.stamp, clock_type);
+    if (
+      odom_stamp.nanoseconds() == 0 ||
+      traj_stamp.nanoseconds() == 0 ||
+      (now - odom_stamp).seconds() > watchdog_timeout_s_ ||
+      (now - traj_stamp).seconds() > watchdog_timeout_s_)
+    {
+      resetControllers();
+      finish_latched_ = false;
+      was_active_ = false;
+      RCLCPP_WARN_THROTTLE(
+        this->get_logger(), *this->get_clock(), 2000,
+        "Upstream staleness watchdog tripped (odom_age=%.3f s, traj_age=%.3f s); holding zero.",
+        (now - odom_stamp).seconds(), (now - traj_stamp).seconds());
+      publishZeroCmd();
+      return;
+    }
+
+    // Guard 4: Check trajectory mode & empty guard before tracker lookup
+    const uint8_t mode = latest_traj_->mode;
+    if (
+      mode == optimus_interfaces::msg::LocalTrajectory::MODE_STOP ||
+      latest_samples_.empty())
+    {
+      if (was_active_) {
+        RCLCPP_INFO(
+          this->get_logger(),
+          "Controller STOPPED [active=%s]", active_controller_.c_str());
+        was_active_ = false;
+      }
+      finish_latched_ = false;
+      resetControllers();
+      publishZeroCmd();
+      return;
+    }
+
+    if (mode == optimus_interfaces::msg::LocalTrajectory::MODE_FINISH) {
+      if (was_active_) {
+        RCLCPP_INFO(
+          this->get_logger(),
+          "Controller FINISHING (ramping to zero) [active=%s]",
+          active_controller_.c_str());
+        was_active_ = false;
+      }
+      if (finish_latched_) {
+        publishZeroCmd();
+        return;
+      }
+      const ControlCommand decel_cmd =
+        smoother_.smooth(ControlCommand{0.0, 0.0}, safe_dt, limits_);
+      if (std::abs(smoother_.lastCommand().v) < v_stop_eps_) {
+        finish_latched_ = true;
+        resetControllers();
+        publishZeroCmd();
+        return;
+      }
+      publishCmd(decel_cmd);
+      return;
+    }
+
+    // Active tracking modes (MODE_LANE_KEEP, MODE_SWITCH_LEFT, MODE_SWITCH_RIGHT)
+    finish_latched_ = false;
+    if (!was_active_) {
+      was_active_ = true;
+      logActiveStatus(mode, latest_traj_->target_speed);
+    }
+    RobotPose2D pose;
+    pose.x = latest_odom_->pose.pose.position.x;
+    pose.y = latest_odom_->pose.pose.position.y;
+    pose.theta = quaternionToYaw(latest_odom_->pose.pose.orientation);
+    pose.v = latest_odom_->twist.twist.linear.x;
+    pose.omega = latest_odom_->twist.twist.angular.z;
+
+    const ControlCommand desired = tracker_->compute(
+      pose, latest_samples_, latest_traj_->target_speed, safe_dt, limits_);
+    const ControlCommand smoothed = smoother_.smooth(desired, safe_dt, limits_);
+    publishCmd(smoothed);
+  }
+
+  rcl_interfaces::msg::SetParametersResult onSetParameters(
+    const std::vector<rclcpp::Parameter> & params)
+  {
+    rcl_interfaces::msg::SetParametersResult result;
+    result.successful = true;
+
+    ControlLimits new_limits = limits_;
+    PIDGains new_pid = pid_gains_;
+    PurePursuitParams new_pp = pp_params_;
+    double new_watchdog = watchdog_timeout_s_;
+    double new_stop_eps = v_stop_eps_;
+
+    for (const auto & p : params) {
+      const std::string & name = p.get_name();
+      if (name == "v_max") {
+        new_limits.v_max = p.as_double();
+      } else if (name == "omega_max") {
+        new_limits.omega_max = p.as_double();
+      } else if (name == "a_max") {
+        new_limits.a_max = p.as_double();
+      } else if (name == "alpha_max") {
+        new_limits.alpha_max = p.as_double();
+      } else if (name == "v_deadband") {
+        new_limits.v_deadband = p.as_double();
+      } else if (name == "robot_width") {
+        new_limits.robot_width = p.as_double();
+      } else if (name == "safety_margin") {
+        new_limits.safety_margin = p.as_double();
+      } else if (name == "watchdog_timeout_s") {
+        new_watchdog = p.as_double();
+      } else if (name == "v_stop_eps") {
+        new_stop_eps = p.as_double();
+      } else if (name == "pid_ky") {
+        new_pid.k_y = p.as_double();
+      } else if (name == "pid_kpsi") {
+        new_pid.k_psi = p.as_double();
+      } else if (name == "pid_ki") {
+        new_pid.k_i = p.as_double();
+      } else if (name == "pid_integral_limit") {
+        new_pid.integral_limit = p.as_double();
+      } else if (name == "pid_use_feedforward") {
+        new_pid.use_feedforward = p.as_bool();
+      } else if (name == "pp_lookahead_min") {
+        new_pp.lookahead_min = p.as_double();
+      } else if (name == "pp_lookahead_max") {
+        new_pp.lookahead_max = p.as_double();
+      } else if (name == "pp_lookahead_gain") {
+        new_pp.lookahead_gain = p.as_double();
+      }
+    }
+
+    if (
+      new_limits.v_max < 0.0 ||
+      new_limits.omega_max < 0.0 ||
+      new_limits.a_max < 0.0 ||
+      new_limits.alpha_max < 0.0 ||
+      new_limits.v_deadband < 0.0 ||
+      new_watchdog < 0.0 ||
+      new_stop_eps < 0.0 ||
+      new_pid.integral_limit < 0.0 ||
+      new_pp.lookahead_min < 0.05 ||
+      new_pp.lookahead_max < new_pp.lookahead_min ||
+      new_pp.lookahead_gain < 0.0)
+    {
+      result.successful = false;
+      result.reason = "Invalid negative parameter or lookahead_max < lookahead_min";
+      return result;
+    }
+
+    limits_ = new_limits;
+    pid_gains_ = new_pid;
+    pp_params_ = new_pp;
+    watchdog_timeout_s_ = new_watchdog;
+    v_stop_eps_ = new_stop_eps;
+
+    if (auto * pid = dynamic_cast<PIDTracker *>(tracker_.get())) {
+      pid->setGains(pid_gains_);
+    } else if (auto * pp = dynamic_cast<PurePursuitTracker *>(tracker_.get())) {
+      pp->setParams(pp_params_);
+    }
+
+    RCLCPP_INFO(
+      this->get_logger(),
+      "Updated live params [active=%s] (ky=%.2f, kpsi=%.2f, ff=%s, ld=[%.2f..%.2f], v_max=%.2f)",
+      active_controller_.c_str(), pid_gains_.k_y, pid_gains_.k_psi,
+      pid_gains_.use_feedforward ? "true" : "false",
+      pp_params_.lookahead_min, pp_params_.lookahead_max, limits_.v_max);
+    return result;
   }
 
   std::string controller_type_;
+  std::string active_controller_{"pid"};
   double control_rate_hz_{50.0};
   double watchdog_timeout_s_{0.25};
+  double v_stop_eps_{0.02};
   ControlLimits limits_;
+  PIDGains pid_gains_;
+  PurePursuitParams pp_params_;
+  std::unique_ptr<TrackerBase> tracker_;
   VelocitySmoother smoother_;
 
   bool has_prev_time_{false};
+  bool finish_latched_{false};
+  bool was_active_{false};
   rclcpp::Time prev_time_{0, 0, RCL_ROS_TIME};
 
   nav_msgs::msg::Odometry::SharedPtr latest_odom_;
   optimus_interfaces::msg::LocalTrajectory::SharedPtr latest_traj_;
+  std::vector<TrajectorySample> latest_samples_;
 
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr cmd_pub_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
   rclcpp::Subscription<optimus_interfaces::msg::LocalTrajectory>::SharedPtr traj_sub_;
   rclcpp::TimerBase::SharedPtr control_timer_;
+  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_cb_handle_;
 };
 
 }  // namespace optimus_control
