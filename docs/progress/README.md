@@ -13,7 +13,7 @@ This tracker summarizes what is already built in Milestone 1 and what each sub-t
 - **Step 4: `optimus_eval` (Centralized Evaluation, HUDs & Debug Tools) — Done**
   Shared pure-Python `evaluator.py` + `hud_base.py`, `sim_evaluator_node`, PyQt5 arcade `sim_hud_node`, Milestone 2 `hw_evaluator_node` / `hw_hud_node` skeletons, `benchmarks/`, `rviz/`, `plotjuggler/`, and 6/6 pytest unit tests.
 - **Step 5: `optimus_estimation` — Done**
-  `ekf_node` (`robot_localization`) YAML profile (`two_d_mode: true`, velocity-only wheel `vx` + gyro `vyaw` with `imu0_relative: true`, sole broadcaster of `odom -> base_footprint`) + `estimation.launch.py`.
+  `robot_localization` EKF (`ekf_rl`) with C++17 `sensor_covariance_node` (fixes Gazebo Fortress zero-covariance output while preserving calibrated hardware covariances), `wheel_only` RK2 benchmarking backend (`wheel_odom_estimator_node`), L1 GTests (`test_estimation_core`), and L3 Gazebo verifier (`scripts/run_l3_estimation.sh`). (`custom_ekf` is deferred/not implemented.)
 - **Step 6: Autonomy Skeletons + L1 Test Stubs — Done**
   - `optimus_perception` (`ament_python`): thin-shell `lane_detector_node`, `obstacle_detector_node`, `world_model_node` (Option B), pure-Python cores, and `test/test_world_model.py`.
   - `optimus_planning` (`ament_python`): thin-shell `behavior_planner_node` (9-state `MissionFSM`, `/mission/status`, `/mission/start|stop|reset`), pure-Python `TrajectoryGeneratorBase`, and `test/test_mission_fsm.py`.
@@ -44,7 +44,7 @@ Because `optimus_interfaces` (`v0.2.0`) is frozen, each sub-team works in parall
 - **Verify:** `colcon test` (`test_tracker_core` GTest) and Gazebo closed-loop (`dev_mode:=control_only`).
 
 ### 4. Estimation, Bringup & Integration Day (`optimus_estimation`, `optimus_bringup`, `optimus_eval`)
-- Verify `/odometry/filtered` vs. `/ground_truth/odom` in PlotJuggler during simulated runs.
+- `optimus_estimation` L1 & L3 verified (`ekf_rl` vs. `wheel_only` via `./scripts/run_l3_estimation.sh`, plus `planning_only` with `odom_source:=ekf`); inspect `/odometry/filtered` vs. `/ground_truth/odom` in PlotJuggler during full-stack runs as needed.
 - Wire `profile:=safe|fast|turbo` YAML overrides into planning & control inside `sim_bringup.launch.py` and add a default RViz2 bringup config.
 - On **Integration Day**, launch the full real stack (`dev_mode:=disabled`), run `./scripts/run.sh`, and tune speed presets against `optimus_eval`.
 

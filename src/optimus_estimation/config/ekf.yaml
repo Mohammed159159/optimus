@@ -1,13 +1,12 @@
 # Locked robot_localization EKF configuration (docs/design/v2/simulation_and_workspace.md §5).
+# Consumes covariance-conditioned topics from sensor_covariance_node.
 # Sole dynamic TF owner for: odom -> base_footprint.
-#
-# TODO(estimation): Tune process_noise_covariance & sensor covariances using PlotJuggler
-# by comparing /odometry/filtered against /ground_truth/odom on straight & S-curve runs.
 ekf_filter_node:
   ros__parameters:
     frequency: 50.0
     sensor_timeout: 0.1
     two_d_mode: true                  # Mandatory on flat indoor tracks (prevents Z/roll/pitch drift)
+    reset_on_time_jump: true          # Cleanly resets filter on Gazebo/bag time jumps
     transform_time_offset: 0.0
     transform_timeout: 0.0
     print_diagnostics: true
@@ -19,12 +18,13 @@ ekf_filter_node:
     base_link_frame: base_footprint
     world_frame: odom
 
-    # Wheel odometry: fuse longitudinal velocity vx ONLY (never raw x, y, yaw pose,
-    # which would fight IMU yaw and break /set_pose resets between runs).
-    odom0: /wheel/odom
+    # Conditioned wheel odometry: fuse longitudinal velocity vx and nonholonomic
+    # zero-lateral-slip constraint vy = 0 (never raw x, y, yaw pose, which would
+    # fight IMU yaw and break /set_pose resets between runs).
+    odom0: /estimation/wheel/odom
     odom0_config: [false, false, false,
                    false, false, false,
-                   true,  false, false,
+                   true,  true,  false,
                    false, false, false,
                    false, false, false]
     odom0_queue_size: 10
@@ -32,22 +32,21 @@ ekf_filter_node:
     odom0_differential: false
     odom0_relative: false
 
-    # IMU: fuse yaw rate vyaw (and relative yaw if 6-DOF gyro+accel is stable).
-    # NEVER fuse magnetometer yaw or linear_acceleration (ax, ay) on a DC-motor chassis.
-    imu0: /imu/data
+    # Conditioned IMU: fuse calibrated gyro yaw rate vyaw ONLY.
+    # Velocity-only IMU avoids fighting /set_pose resets and works identically on
+    # 6-DOF hardware IMUs with magnetometer disabled. Never fuse (ax, ay) on a DC chassis.
+    imu0: /estimation/imu/data
     imu0_config: [false, false, false,
-                  false, false, true,
+                  false, false, false,
                   false, false, false,
                   false, false, true,
                   false, false, false]
-    imu0_queue_size: 10
+    imu0_queue_size: 20
     imu0_nodelay: false
     imu0_differential: false
-    imu0_relative: true               # Locks yaw=0 to startup heading
+    imu0_relative: false
     imu0_remove_gravitational_acceleration: true
 
-    # TODO(estimation): Verify non-zero covariances from Gazebo /wheel/odom & /imu/data,
-    # and tune process_noise_covariance diagonally against /ground_truth/odom.
     process_noise_covariance: [
       0.05, 0.0,  0.0,  0.0,  0.0,  0.0,  0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,
       0.0,  0.05, 0.0,  0.0,  0.0,  0.0,  0.0,   0.0,   0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,

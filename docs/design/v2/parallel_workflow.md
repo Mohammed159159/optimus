@@ -13,11 +13,11 @@ Default is **`dev_mode:=disabled`** (the full, real autonomy stack with zero moc
 | **`disabled`** *(default)* | `sim` + real `estimation` + real `perception` + real `planning` + real `control` | `true` | **Integration Day & benchmarking** — full real stack, zero mocks |
 | **`control_only`** | `sim` + odom (`ground_truth` \| `ekf`) + `mock_trajectory_node` + real `control` | `true` | **Control** — tune tracking and speed presets without Planning/Perception |
 | **`planning_only`** | `sim` + odom (`ground_truth` \| `ekf`) + `mock_environment_node` + real `planning` + `mock_controller_node` + auto-start | `true` | **Planning L3** — one-command FSM / lane-switch / finish test without Perception, estimation, or a real controller |
-| **`estimation_only`** | `sim` + real `estimation` + `mock_trajectory_node` + `mock_controller_node` | `true` | **Estimation** — headed EKF harness against a scripted S-curve and `/ground_truth/odom` |
+| **`estimation_only`** | `sim` + real `estimation` + `mock_trajectory_node` + `mock_controller_node` + `l3_estimation_verifier_node` | `true` | **Estimation L3** — compare `ekf_rl` or `wheel_only` against `/ground_truth/odom` (`./scripts/run_l3_estimation.sh`) |
 | **`perception_sim`** | `sim` + real `estimation` + real `perception` *(drive via `/cmd_vel_teleop`)* | `true` | **Perception (live Gazebo)** — live tuning against Gazebo RGB-D frames + `/environment/markers` |
 | **`perception_bag`** | real `perception` only *(no Gazebo/EKF; pair with `scripts/replay_bag.sh`)* | `true` | **Perception (offline bag)** — fast, repeatable tuning over recorded Gazebo or real-world bags |
 
-Dev-mode odometry: `odom_source:=ground_truth` (default) relays `/ground_truth/odom` onto `/odometry/filtered` via `gt_odom_shim_node`, because `optimus_estimation` is not implemented yet. Switch to `odom_source:=ekf` once the EKF is functional. `mock_controller_node` is a dev stand-in for `optimus_control`; it follows `/planning/trajectory` (mode or `points`) and holds the `twist_mux` E-stop unlocked. It must never be used in `dev_mode:=disabled` or on hardware.
+Dev-mode odometry: `odom_source:=ground_truth` (default) relays `/ground_truth/odom` onto `/odometry/filtered` via `gt_odom_shim_node` to isolate upstream subsystems; pass `odom_source:=ekf` to run `optimus_estimation` (`ekf_rl` with covariance conditioning, or `estimator:=wheel_only` for benchmarking; `custom_ekf` is deferred/not implemented). `mock_controller_node` is a dev stand-in for `optimus_control`; it follows `/planning/trajectory` (mode or `points`) and holds the `twist_mux` E-stop unlocked. It must never be used in `dev_mode:=disabled` or on hardware.
 
 ---
 

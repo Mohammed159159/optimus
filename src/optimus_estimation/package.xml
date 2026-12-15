@@ -3,16 +3,23 @@
 <package format="3">
   <name>optimus_estimation</name>
   <version>0.2.0</version>
-  <description>State estimation configs (robot_localization EKF) and launch files for Optimus AMR.</description>
+  <description>State estimation (robot_localization EKF + sensor covariance conditioner + wheel_only benchmark) for Optimus AMR.</description>
   <maintainer email="team@example.com">Optimus Team</maintainer>
   <license>MIT</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>rclcpp</depend>
+  <depend>robot_localization</depend>
+  <depend>sensor_msgs</depend>
+  <depend>tf2_ros</depend>
+
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
-  <exec_depend>robot_localization</exec_depend>
 
+  <test_depend>ament_cmake_gtest</test_depend>
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
 
