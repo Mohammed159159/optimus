@@ -189,6 +189,20 @@ def _launch_setup(context, *_args, **_kwargs):
         }],
     )
 
+    # Dev-only observer: compares /odometry/filtered vs /ground_truth/odom.
+    l3_estimation_verifier_node = Node(
+        package='optimus_simulation',
+        executable='l3_estimation_verifier_node',
+        name='l3_estimation_verifier_node',
+        output='screen',
+        parameters=[{
+            'task': task_int,
+            'estimator': LaunchConfiguration('estimator').perform(context).strip(),
+            'timeout_s': 90.0,
+            'use_sim_time': use_sim_bool,
+        }],
+    )
+
     if dev_mode == 'disabled':
         return [sim_launch, est_launch, perc_launch, plan_launch, ctrl_launch]
     if dev_mode == 'control_only':
@@ -208,7 +222,10 @@ def _launch_setup(context, *_args, **_kwargs):
         # Real EKF against a scripted S-curve. The GT-driven mock controller
         # moves the robot so /odometry/filtered can be compared with
         # /ground_truth/odom.
-        return [sim_launch, est_launch, mock_trajectory_node, mock_controller_node]
+        nodes = [sim_launch, est_launch, mock_trajectory_node, mock_controller_node]
+        if trace_bool:
+            nodes.append(l3_estimation_verifier_node)
+        return nodes
     if dev_mode == 'perception_sim':
         return [sim_launch, est_launch, perc_launch]
     return [perc_launch]

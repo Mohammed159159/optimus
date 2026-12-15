@@ -306,8 +306,14 @@ class MockControllerNode(Node):
         return self._k_heading * _wrap(desired_heading - self._yaw)
 
     def _pure_pursuit_omega(self) -> float:
+        closest_idx = min(
+            range(len(self._points)),
+            key=lambda i: math.hypot(
+                self._points[i].x - self._x, self._points[i].y - self._y
+            ),
+        )
         target = self._points[-1]
-        for pt in self._points:
+        for pt in self._points[closest_idx:]:
             if math.hypot(pt.x - self._x, pt.y - self._y) >= self._lookahead:
                 target = pt
                 break

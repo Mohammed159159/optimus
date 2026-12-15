@@ -22,16 +22,83 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
-from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+
+SUPPORTED_ESTIMATORS = ('ekf_rl', 'wheel_only')
+
+
+def _launch_setup(context, *_args, **_kwargs):
+    """Validate estimator backend and return the matching estimation nodes."""
+    estimator = LaunchConfiguration('estimator').perform(context).strip()
+    use_sim_bool = LaunchConfiguration('use_sim_time').perform(context).lower() == 'true'
+
+    if estimator == 'custom_ekf':
+        raise RuntimeError(
+            "Estimator 'custom_ekf' is not implemented (deferred; robot_localization "
+            "'ekf_rl' with sensor covariance conditioning is the active EKF backend, "
+            "and 'wheel_only' is available for benchmarking). "
+            "Use estimator:=ekf_rl or estimator:=wheel_only."
+        )
+
+    if estimator not in SUPPORTED_ESTIMATORS:
+        raise RuntimeError(
+            f"Invalid estimator: '{estimator}'. "
+            f"Supported options: {', '.join(SUPPORTED_ESTIMATORS)} "
+            "(note: 'custom_ekf' is deferred/not implemented)"
+        )
+
+    est_pkg = get_package_share_directory('optimus_estimation')
+
+    if estimator == 'wheel_only':
+        wheel_config = os.path.join(est_pkg, 'config', 'wheel_only.yaml')
+        return [
+            Node(
+                package='optimus_estimation',
+                executable='wheel_odom_estimator_node',
+                name='wheel_odom_estimator_node',
+                output='screen',
+                parameters=[
+                    wheel_config,
+                    {'use_sim_time': use_sim_bool},
+                ],
+            )
+        ]
+
+    cov_config = os.path.join(est_pkg, 'config', 'covariance_conditioner.yaml')
+    ekf_config = os.path.join(est_pkg, 'config', 'ekf.yaml')
+
+    cov_node = Node(
+        package='optimus_estimation',
+        executable='sensor_covariance_node',
+        name='sensor_covariance_node',
+        output='screen',
+        parameters=[
+            cov_config,
+            {'use_sim_time': use_sim_bool},
+        ],
+    )
+
+    ekf_node = Node(
+        package='robot_localization',
+        executable='ekf_node',
+        name='ekf_filter_node',
+        output='screen',
+        parameters=[
+            ekf_config,
+            {'use_sim_time': use_sim_bool},
+        ],
+        remappings=[
+            ('odometry/filtered', '/odometry/filtered'),
+        ],
+    )
+
+    return [cov_node, ekf_node]
 
 
 def generate_launch_description():
-    est_pkg = get_package_share_directory('optimus_estimation')
-    ekf_config = os.path.join(est_pkg, 'config', 'ekf.yaml')
-
+    """Build the state-estimation launch description."""
     use_sim_time_arg = DeclareLaunchArgument(
         'use_sim_time',
         default_value='true',
@@ -40,31 +107,11 @@ def generate_launch_description():
     estimator_arg = DeclareLaunchArgument(
         'estimator',
         default_value='ekf_rl',
-        description='State estimator backend (ekf_rl | wheel_only | custom_ekf)',
-    )
-
-    use_sim_time = LaunchConfiguration('use_sim_time')
-    estimator = LaunchConfiguration('estimator')
-
-    # Default robot_localization EKF node (sole broadcaster of odom -> base_footprint).
-    # TODO(estimation): Add optional custom_ekf / wheel_only relay nodes conditioned on estimator.
-    ekf_node = Node(
-        package='robot_localization',
-        executable='ekf_node',
-        name='ekf_filter_node',
-        output='screen',
-        condition=IfCondition(PythonExpression(["'", estimator, "' == 'ekf_rl'"])),
-        parameters=[
-            ekf_config,
-            {'use_sim_time': use_sim_time},
-        ],
-        remappings=[
-            ('odometry/filtered', '/odometry/filtered'),
-        ],
+        description='State estimator backend (ekf_rl | wheel_only; custom_ekf not implemented)',
     )
 
     return LaunchDescription([
         use_sim_time_arg,
         estimator_arg,
-        ekf_node,
+        OpaqueFunction(function=_launch_setup),
     ])

@@ -37,6 +37,12 @@ install(PROGRAMS
   RENAME l3_trace_node
 )
 
+install(PROGRAMS
+  scripts/l3_estimation_verifier_node.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME l3_estimation_verifier_node
+)
+
 install(DIRECTORY
   config
   worlds
