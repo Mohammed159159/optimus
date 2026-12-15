@@ -22,17 +22,32 @@
 
 from dataclasses import fields
 import math
+from typing import List
 
+from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Odometry, Path
-from optimus_interfaces.msg import EnvironmentState, LocalTrajectory, MissionStatus
+from optimus_interfaces.msg import (
+    EnvironmentState,
+    LocalTrajectory,
+    MissionStatus,
+    TrajectoryPoint,
+)
 from optimus_planning.core.mission_fsm import (
     EnvSnapshot,
+    Lane,
     MissionFSM,
     MissionFSMConfig,
     MissionState,
     ObstacleSnapshot,
     RobotSnapshot,
     RUNNING_STATES,
+)
+from optimus_planning.core.trajectory_generator_base import (
+    create_trajectory_generator,
+    ObstacleCorridor,
+    odom_to_track_lateral,
+    TrajectoryGeneratorConfig,
+    TrajectoryPointData,
 )
 import rclpy
 from rclpy.executors import ExternalShutdownException
@@ -75,9 +90,17 @@ class BehaviorPlannerNode(Node):
         self._odom_rx_s = None
         self._last_tick_s = None
         self._elapsed_time_s = 0.0
+        self._last_active_lane = int(Lane.RIGHT)
 
-        # TODO(planning): Instantiate TrajectoryGeneratorBase from self._planner_algo
-        # ('step_offset' | 'cubic_spline' | 'quintic_spline').
+        traj_defaults = TrajectoryGeneratorConfig()
+        traj_cfg_values = {}
+        for f in fields(TrajectoryGeneratorConfig):
+            default = getattr(traj_defaults, f.name)
+            if not self.has_parameter(f.name):
+                self.declare_parameter(f.name, default)
+            traj_cfg_values[f.name] = type(default)(self.get_parameter(f.name).value)
+        traj_cfg = TrajectoryGeneratorConfig(**traj_cfg_values)
+        self._traj_gen = create_trajectory_generator(self._planner_algo, traj_cfg)
 
         reliable_5 = QoSProfile(
             reliability=ReliabilityPolicy.RELIABLE,
@@ -119,7 +142,7 @@ class BehaviorPlannerNode(Node):
         self._status_timer = self.create_timer(0.1, self._publish_status)
 
         self.get_logger().info(
-            f'behavior_planner_node skeleton ready '
+            f'behavior_planner_node ready '
             f'(task={task_mode}, planner_algo={self._planner_algo})'
         )
 
@@ -198,6 +221,8 @@ class BehaviorPlannerNode(Node):
             self.get_logger().info(
                 f'{prev_state.name} -> {self._fsm.state.name}: {self._fsm.status_message}'
             )
+        if self._fsm.state in RUNNING_STATES:
+            self._last_active_lane = int(self._fsm.current_lane)
 
         # elapsed_time_s accumulates only while running; frozen on FINISH/STOPPED.
         if self._last_tick_s is not None and prev_state in RUNNING_STATES:
@@ -213,12 +238,74 @@ class BehaviorPlannerNode(Node):
             if traj.mode in (LocalTrajectory.MODE_STOP, LocalTrajectory.MODE_FINISH)
             else self._target_speed
         )
-        # TODO(planning): Populate traj.points[] via TrajectoryGeneratorBase and mirror to Path.
-        self._traj_pub.publish(traj)
 
         viz_path = Path()
         viz_path.header = traj.header
+
+        env_msg = self._latest_env
+        if env_msg is not None and traj.mode != LocalTrajectory.MODE_STOP:
+            obstacles: List[ObstacleCorridor] = [
+                ObstacleCorridor(
+                    x_front=float(o.x_front),
+                    length=float(o.length),
+                    d_center=odom_to_track_lateral(
+                        float(o.x_front) + 0.5 * float(o.length),
+                        float(o.y_center),
+                        float(env_msg.track_y_offset),
+                        float(env_msg.track_heading),
+                    ),
+                    width=float(o.width),
+                    lane_id=int(o.lane_id),
+                    confirmed=bool(o.confirmed),
+                )
+                for o in env_msg.tracked_obstacles
+            ]
+            pts = self._traj_gen.generate(
+                mode=traj.mode,
+                target_speed=traj.target_speed,
+                track_y_offset=float(env_msg.track_y_offset),
+                track_heading=float(env_msg.track_heading),
+                progress_s=float(env_msg.progress_s),
+                lane_width=float(env_msg.lane_width),
+                current_lane=self._last_active_lane,
+                num_lanes=int(env_msg.num_lanes),
+                switch_start_s=self._fsm.switch_start_s,
+                switch_length_m=self._fsm.switch_length_m,
+                obstacles=obstacles,
+            )
+            traj.points = [self._to_msg_point(pt) for pt in pts]
+            viz_path.poses = [self._to_pose_stamped(pt, traj.header) for pt in pts]
+
+        self._traj_pub.publish(traj)
         self._path_viz_pub.publish(viz_path)
+
+    @staticmethod
+    def _to_msg_point(pt: TrajectoryPointData) -> TrajectoryPoint:
+        """Convert plain TrajectoryPointData to ROS TrajectoryPoint message."""
+        msg = TrajectoryPoint()
+        msg.x = pt.x
+        msg.y = pt.y
+        msg.theta = pt.theta
+        msg.v = pt.v
+        msg.omega = pt.omega
+        msg.curvature = pt.curvature
+        msg.left_bound = pt.left_bound
+        msg.right_bound = pt.right_bound
+        msg.t_from_start = pt.t_from_start
+        return msg
+
+    @staticmethod
+    def _to_pose_stamped(pt: TrajectoryPointData, header) -> PoseStamped:
+        """Convert plain TrajectoryPointData to PoseStamped for RViz Path."""
+        pose = PoseStamped()
+        pose.header = header
+        pose.pose.position.x = pt.x
+        pose.pose.position.y = pt.y
+        pose.pose.position.z = 0.0
+        half_yaw = 0.5 * pt.theta
+        pose.pose.orientation.z = math.sin(half_yaw)
+        pose.pose.orientation.w = math.cos(half_yaw)
+        return pose
 
     def _publish_status(self) -> None:
         """Publish 10 Hz TransientLocal MissionStatus."""
@@ -241,6 +328,7 @@ class BehaviorPlannerNode(Node):
         ok = self._fsm.request_start()
         if ok and was_ready:
             self._elapsed_time_s = 0.0
+            self._last_active_lane = int(Lane.RIGHT)
         if ok:
             self.get_logger().info(f'/mission/start: {self._fsm.status_message}')
         response.success = ok
@@ -262,6 +350,7 @@ class BehaviorPlannerNode(Node):
         """Handle /mission/reset service (READY is re-armed by the plan loop)."""
         ok = self._fsm.request_reset()
         self._elapsed_time_s = 0.0
+        self._last_active_lane = int(Lane.RIGHT)
         self.get_logger().info(f'/mission/reset: {self._fsm.status_message}')
         response.success = ok
         response.message = self._fsm.status_message
