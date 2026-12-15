@@ -53,6 +53,7 @@ setup(
             'sim_hud_node = optimus_eval.sim_hud_node:main',
             'hw_evaluator_node = optimus_eval.hw_evaluator_node:main',
             'hw_hud_node = optimus_eval.hw_hud_node:main',
+            'debug_viz_node = optimus_eval.debug_viz_node:main',
         ],
     },
 )

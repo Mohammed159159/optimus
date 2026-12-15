@@ -1,0 +1,30 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<root>
+ <tabbed_widget parent="main_window" name="Main Window">
+  <Tab tab_name="Control Debug" containers="1">
+   <Container>
+    <DockSplitter orientation="-" count="3" sizes="0.34;0.33;0.33">
+     <DockArea name="Tracking Errors (e_y [m], e_psi [rad])">
+      <plot mode="TimeSeries">
+       <curve name="/eval/tracking_error_y/data" color="#1f77b4"/>
+       <curve name="/eval/tracking_error_psi/data" color="#d62728"/>
+      </plot>
+     </DockArea>
+     <DockArea name="Linear &amp; Angular Velocity Tracking">
+      <plot mode="TimeSeries">
+       <curve name="/cmd_vel_nav/linear/x" color="#2ca02c"/>
+       <curve name="/ground_truth/odom/twist/twist/linear/x" color="#ff7f0e"/>
+       <curve name="/cmd_vel_nav/angular/z" color="#9467bd"/>
+       <curve name="/ground_truth/odom/twist/twist/angular/z" color="#8c564b"/>
+      </plot>
+     </DockArea>
+     <DockArea name="Minimum Tape Clearance [m]">
+      <plot mode="TimeSeries">
+       <curve name="/eval/min_tape_clearance/data" color="#17becf"/>
+      </plot>
+     </DockArea>
+    </DockSplitter>
+   </Container>
+  </Tab>
+ </tabbed_widget>
+</root>

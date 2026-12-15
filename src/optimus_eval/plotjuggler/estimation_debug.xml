@@ -1,0 +1,33 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<root>
+ <tabbed_widget parent="main_window" name="Main Window">
+  <Tab tab_name="Estimation Debug" containers="1">
+   <Container>
+    <DockSplitter orientation="-" count="3" sizes="0.34;0.33;0.33">
+     <DockArea name="Position Comparison (/odometry/filtered vs /ground_truth/odom)">
+      <plot mode="TimeSeries">
+       <curve name="/odometry/filtered/pose/pose/position/x" color="#1f77b4"/>
+       <curve name="/ground_truth/odom/pose/pose/position/x" color="#ff7f0e"/>
+       <curve name="/odometry/filtered/pose/pose/position/y" color="#2ca02c"/>
+       <curve name="/ground_truth/odom/pose/pose/position/y" color="#d62728"/>
+      </plot>
+     </DockArea>
+     <DockArea name="Live Estimation Errors (XY [m], Yaw [rad])">
+      <plot mode="TimeSeries">
+       <curve name="/eval/estimation_err_xy/data" color="#9467bd"/>
+       <curve name="/eval/estimation_err_yaw/data" color="#17becf"/>
+      </plot>
+     </DockArea>
+     <DockArea name="Twist Comparison (vx [m/s], vyaw [rad/s])">
+      <plot mode="TimeSeries">
+       <curve name="/odometry/filtered/twist/twist/linear/x" color="#1f77b4"/>
+       <curve name="/ground_truth/odom/twist/twist/linear/x" color="#ff7f0e"/>
+       <curve name="/odometry/filtered/twist/twist/angular/z" color="#2ca02c"/>
+       <curve name="/ground_truth/odom/twist/twist/angular/z" color="#d62728"/>
+      </plot>
+     </DockArea>
+    </DockSplitter>
+   </Container>
+  </Tab>
+ </tabbed_widget>
+</root>
