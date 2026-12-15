@@ -106,6 +106,7 @@ class WorldModelConfig:
     heading_alpha: float = 0.05          # EMA weight of one heading measurement
     offset_alpha: float = 0.20           # EMA weight of one centerline-offset measurement
     max_heading_jump_rad: float = math.radians(15.0)   # reject outliers vs current estimate
+    max_heading_update_err_rad: float = math.radians(8.0)  # freeze heading mid-turn
     lane_ambiguity_tol: float = 0.30     # reject if lane index is ambiguous (fraction of W)
     # Obstacles
     assoc_gate_m: float = 0.40           # max (s, d) distance to match a detection to a track
@@ -235,9 +236,15 @@ class LocalWorldModel:
 
         first = not self._track_initialized
         if first:
-            self._heading = lane_dir
+            if self.cfg.heading_alpha > 0.0:
+                self._heading = lane_dir
             self._track_initialized = True
-        else:
+        elif (
+            self.cfg.heading_alpha > 0.0
+            and lane.left_detected
+            and lane.right_detected
+            and abs(lane.heading_error) <= self.cfg.max_heading_update_err_rad
+        ):
             self._heading = _wrap(self._heading + self.cfg.heading_alpha *
                                   _wrap(lane_dir - self._heading))
         offset_meas = py - math.tan(self._heading) * px

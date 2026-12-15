@@ -24,6 +24,7 @@ from dataclasses import fields
 import math
 from typing import List
 
+from builtin_interfaces.msg import Duration as DurationMsg
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Odometry, Path
 from optimus_interfaces.msg import (
@@ -43,17 +44,20 @@ from optimus_planning.core.mission_fsm import (
     RUNNING_STATES,
 )
 from optimus_planning.core.trajectory_generator_base import (
+    _track_to_odom,
     create_trajectory_generator,
     ObstacleCorridor,
     odom_to_track_lateral,
     TrajectoryGeneratorConfig,
     TrajectoryPointData,
 )
+from rcl_interfaces.msg import SetParametersResult
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 from std_srvs.srv import Trigger
+from visualization_msgs.msg import Marker, MarkerArray
 
 
 class BehaviorPlannerNode(Node):
@@ -123,6 +127,7 @@ class BehaviorPlannerNode(Node):
             LocalTrajectory, '/planning/trajectory', reliable_5
         )
         self._path_viz_pub = self.create_publisher(Path, '/planning/path_viz', reliable_5)
+        self._markers_pub = self.create_publisher(MarkerArray, '/planning/markers', reliable_5)
         self._status_pub = self.create_publisher(MissionStatus, '/mission/status', status_qos)
 
         self._env_sub = self.create_subscription(
@@ -140,11 +145,32 @@ class BehaviorPlannerNode(Node):
 
         self._plan_timer = self.create_timer(1.0 / plan_rate_hz, self._plan_loop)
         self._status_timer = self.create_timer(0.1, self._publish_status)
+        self._param_cb_handle = self.add_on_set_parameters_callback(self._on_parameters_set)
 
         self.get_logger().info(
             f'behavior_planner_node ready '
             f'(task={task_mode}, planner_algo={self._planner_algo})'
         )
+
+    def _on_parameters_set(self, params) -> SetParametersResult:
+        """Accept live speed-profile updates to target_speed."""
+        for param in params:
+            if param.name == 'target_speed':
+                try:
+                    new_speed = float(param.value)
+                except (TypeError, ValueError):
+                    return SetParametersResult(
+                        successful=False, reason='target_speed must be numeric'
+                    )
+                if new_speed <= 0.0:
+                    return SetParametersResult(
+                        successful=False, reason='target_speed must be > 0.0'
+                    )
+                self._target_speed = new_speed
+                self.get_logger().info(
+                    f'Updated target_speed live -> {self._target_speed:.2f} m/s'
+                )
+        return SetParametersResult(successful=True)
 
     def _now_s(self) -> float:
         return self.get_clock().now().nanoseconds * 1e-9
@@ -278,6 +304,49 @@ class BehaviorPlannerNode(Node):
 
         self._traj_pub.publish(traj)
         self._path_viz_pub.publish(viz_path)
+        if env_msg is not None and self._markers_pub.get_subscription_count() > 0:
+            speed = robot.speed if (robot is not None and robot.speed > 0.05) else self._target_speed
+            self._markers_pub.publish(self._build_trigger_markers(env_msg, speed, now_msg))
+
+    def _build_trigger_markers(self, env_msg: EnvironmentState, speed: float, stamp) -> MarkerArray:
+        """Build flat RViz MarkerArray showing the speed-adaptive d_trigger horizon."""
+        d_trig = self._fsm.trigger_distance(speed)
+        s_trig = float(env_msg.progress_s) + d_trig
+        w = float(env_msg.lane_width)
+        n_lanes = max(1, int(env_msg.num_lanes))
+        y_off = float(env_msg.track_y_offset)
+        h = float(env_msg.track_heading)
+        d_mid = -w / 2.0 + 0.5 * n_lanes * w
+        life = DurationMsg(sec=0, nanosec=300_000_000)
+
+        arr = MarkerArray()
+        bar = Marker()
+        bar.header.frame_id = 'odom'
+        bar.header.stamp = stamp
+        bar.ns, bar.id, bar.type, bar.action = 'd_trigger', 0, Marker.CUBE, Marker.ADD
+        bx, by, _ = _track_to_odom(s_trig, d_mid, 0.0, y_off, h)
+        bar.pose.position.x, bar.pose.position.y, bar.pose.position.z = bx, by, 0.005
+        bar.pose.orientation.z, bar.pose.orientation.w = math.sin(0.5 * h), math.cos(0.5 * h)
+        bar.scale.x, bar.scale.y, bar.scale.z = 0.03, n_lanes * w, 0.006
+        bar.color.r, bar.color.g, bar.color.b, bar.color.a = 1.0, 0.65, 0.0, 0.9
+        bar.lifetime = life
+        arr.markers.append(bar)
+
+        lbl = Marker()
+        lbl.header.frame_id = 'odom'
+        lbl.header.stamp = stamp
+        lbl.ns, lbl.id, lbl.type, lbl.action = (
+            'd_trigger_label', 1, Marker.TEXT_VIEW_FACING, Marker.ADD
+        )
+        lx, ly, _ = _track_to_odom(s_trig, -w / 2.0 - 0.15, 0.0, y_off, h)
+        lbl.pose.position.x, lbl.pose.position.y, lbl.pose.position.z = lx, ly, 0.15
+        lbl.pose.orientation.w = 1.0
+        lbl.scale.z = 0.12
+        lbl.color.r, lbl.color.g, lbl.color.b, lbl.color.a = 1.0, 0.8, 0.2, 1.0
+        lbl.text = f'd_trigger={d_trig:.2f}m'
+        lbl.lifetime = life
+        arr.markers.append(lbl)
+        return arr
 
     @staticmethod
     def _to_msg_point(pt: TrajectoryPointData) -> TrajectoryPoint:
