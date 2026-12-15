@@ -1,0 +1,663 @@
+\documentclass[11pt,a4paper]{article}
+
+% ============================================================================
+% Packages & Typography
+% ============================================================================
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=2.2cm, top=2.4cm, bottom=2.4cm]{geometry}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{amsmath, amssymb, mathtools}
+\usepackage{siunitx}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, fit, backgrounds}
+\usepackage[hidelinks, colorlinks=true, linkcolor=asuBlue, citecolor=asuBlue, urlcolor=asuTeal]{hyperref}
+\usepackage[nameinlink, noabbrev]{cleveref}
+
+% ============================================================================
+% Color Palette (Academic Navy / Teal / Slate)
+% ============================================================================
+\definecolor{asuBlue}{HTML}{0F2C59}
+\definecolor{asuTeal}{HTML}{1B6B93}
+\definecolor{asuGold}{HTML}{C68B2C}
+\definecolor{slateBg}{HTML}{F4F6F9}
+\definecolor{slateBorder}{HTML}{CBD5E1}
+\definecolor{codeBg}{HTML}{F8FAFC}
+\definecolor{passGreen}{HTML}{15803D}
+
+% ============================================================================
+% Header / Footer & Section Styling
+% ============================================================================
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{gray} MCT443s --- Design of Autonomous Systems}
+\fancyhead[R]{\small\color{gray} Team 13 \,|\, Project Optimus}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\titleformat{\section}
+  {\Large\bfseries\color{asuBlue}}
+  {\thesection}{0.8em}{}
+  [\vspace{-0.4em}\color{slateBorder}\rule{\textwidth}{0.6pt}]
+
+\titleformat{\subsection}
+  {\large\bfseries\color{asuTeal}}
+  {\thesubsection}{0.7em}{}
+
+\titleformat{\subsubsection}
+  {\normalsize\bfseries\color{asuBlue}}
+  {\thesubsubsection}{0.6em}{}
+
+\tcbuselibrary{skins, breakable}
+\newtcolorbox{calloutbox}[2][asuTeal]{
+  colback=slateBg,
+  colframe=#1,
+  boxrule=0.8pt,
+  arc=3pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt,
+  fonttitle=\bfseries\small,
+  title=#2
+}
+
+\sisetup{
+  detect-all,
+  per-mode=symbol,
+  range-phrase=\text{--},
+  range-units=single
+}
+
+\graphicspath{{./}{./figures/}{docs/report/}{docs/report/figures/}}
+
+% ============================================================================
+% Document
+% ============================================================================
+\begin{document}
+\sloppy
+
+% ----------------------------------------------------------------------------
+% Title Page
+% ----------------------------------------------------------------------------
+\begin{titlepage}
+  \hypersetup{pageanchor=false}
+  \thispagestyle{empty}
+  \begin{center}
+    \includegraphics[height=2.6cm]{asu_logo.jpeg}\\[0.5cm]
+    {\large\textsc{Ain Shams University --- Faculty of Engineering}}\\[0.15cm]
+    {\normalsize Mechatronics Engineering Department \,|\, \textbf{MCT443s: Design of Autonomous Systems}}
+
+    \vspace{1.3cm}
+    \color{asuBlue}\rule{\textwidth}{1.5pt}\\[0.5cm]
+    {\Huge\bfseries\color{asuBlue} Project Optimus}\\[0.35cm]
+    {\Large\color{asuTeal} A Modular, High-Speed Autonomous Mobile Robot Stack\\in ROS~2 Humble and Gazebo Fortress}
+    \\[0.4cm]
+    \color{asuBlue}\rule{\textwidth}{1.5pt}
+
+    \vspace{1.0cm}
+    {\large\bfseries Technical Report --- Milestone 1 (Simulation \& Architecture)}\\[0.2cm]
+    {\normalsize\color{gray} Team 13 \,|\, December 2026}
+
+    \vspace{0.9cm}
+    \begin{tcolorbox}[colback=slateBg, colframe=slateBorder, arc=4pt, boxrule=0.6pt, width=\textwidth]
+      \centering
+      \textbf{\color{asuBlue}Team 13 Members}\\[0.4em]
+      {\footnotesize
+      \begin{tabular}{@{}ll@{\hspace{0.8em}}ll@{}}
+        \toprule
+        \textbf{ID} & \textbf{Student Name} & \textbf{ID} & \textbf{Student Name} \\
+        \midrule
+        \texttt{2200768} & Momen Ahmed Othman Sayed-Ahmed & \texttt{2200414} & John Sameh Grgs Daod \\
+        \texttt{2200163} & Reem Mohamed Abou Elmagd Hussein & \texttt{2200390} & Kevin Samy Nabil \\
+        \texttt{2200315} & Sara Shaker Ali Mohamed Shaker & \texttt{2200412} & Mostafa Abdelhamed Ali \\
+        \texttt{2200967} & Rana Abdelaziz Ahmed Mohamed & \texttt{2201377} & Mohammed Hany Mohammed Meshrif \\
+        \bottomrule
+      \end{tabular}}
+    \end{tcolorbox}
+
+    \vspace{0.8cm}
+    \begin{tabular}{@{}rl@{}}
+      \textbf{Repository:} & \url{https://github.com/Mohammed159159/optimus} \textit{(private until Week~15)} \\
+      \textbf{Middleware:} & ROS~2 Humble Hawksbill \,|\, Gazebo Fortress (\texttt{gz-sim}) \\
+      \textbf{Verification:} & 102/102 L1 Unit Tests Passing \,|\, Full-Stack L3 Task~1 \& Task~2 Verified \\
+    \end{tabular}
+
+    \vfill
+    {\small\color{gray} Submitted in partial fulfillment of the requirements for MCT443s Design of Autonomous Systems.}
+  \end{center}
+\end{titlepage}
+\pagenumbering{roman}
+
+% ----------------------------------------------------------------------------
+% Abstract & Table of Contents
+% ----------------------------------------------------------------------------
+\begin{abstract}
+\noindent
+We present \textbf{Optimus}, a full-stack Autonomous Mobile Robot (AMR) software architecture developed for the MCT443s Design of Autonomous Systems competition. The challenge requires an autonomous ground vehicle to complete a \SI{10}{\meter} single-lane keeping track (Task~1) and a \SI{10}{\meter} two-lane obstacle-avoidance track with staggered obstacles at \SI{4}{\meter} and \SI{8}{\meter} (Task~2) using camera-based lane detection, depth/LiDAR obstacle detection, IMU orientation, and wheel encoders, while minimizing completion time and avoiding wheel-tape touch penalties. Rather than coupling perception, planning, and control into monolithic scripts, we engineered a \textbf{strict, unidirectional 6-stage ROS~2 Humble pipeline} across nine \texttt{colcon} packages, governed by frozen message contracts (\texttt{optimus\_interfaces}~v0.2.0) and a \textbf{two-level decoupling pattern} that isolates pure Python/C++17 mathematical cores from ROS~2 transport shells. This architecture enabled eight team members to develop and verify subsystems concurrently via a fail-fast \texttt{dev\_mode} simulation harness and 102 millisecond-fast L1 unit tests.
+
+In closed-loop Gazebo Fortress benchmarks, our \texttt{robot\_localization} Extended Kalman Filter (\texttt{ekf\_rl}) paired with a custom C++17 \texttt{sensor\_covariance\_node} reduces final odometry drift by \textbf{13$\times$} compared to pure wheel odometry (\SI{0.0072}{\meter} vs.\ \SI{0.0940}{\meter}). Our speed-adaptive quintic-spline planner and C++17 curvature-feedforward controllers complete both Task~1 and Task~2 across \texttt{safe} (\SI{0.85}{\meter\per\second}), \texttt{fast} (\SI{1.40}{\meter\per\second}), and \texttt{turbo} (\SI{1.85}{\meter\per\second}) presets with \textbf{zero outer-tape touches} and \textbf{zero obstacle collisions}, achieving a Task~1 nose-crossing time of \SI{5.500}{\second} and a Task~2 time of \SI{5.560}{\second} in \texttt{turbo} mode.
+\end{abstract}
+
+\tableofcontents
+\newpage
+\pagenumbering{arabic}
+
+% ============================================================================
+% 1. Introduction & Project Story
+% ============================================================================
+\section{Introduction and Engineering Story}
+\label{sec:intro}
+
+Autonomous Mobile Robot (AMR) competitions reward two seemingly opposing qualities: \textbf{deterministic reliability} (never touching a boundary tape or grazing an obstacle) and \textbf{aggressive pace} (completing the \SI{10}{\meter} course in the shortest possible time). In the MCT443s Design of Autonomous Systems project, teams are evaluated under a three-run format per task where only the single fastest completed run counts, every three wheel-tape touches incur a $-1$ mark penalty, and the top five fastest teams earn $+5$ down to $+1$ bonus marks.
+
+When Team~13 began designing \textbf{Optimus}, we recognized that most student robotics projects fail for one of three reasons:
+\begin{enumerate}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{Integration Gridlock:} Sub-teams wait on each other's unfinished nodes before they can test their own algorithms in closed loop.
+  \item \textbf{Late-Detection Spinouts:} Short-range obstacle detection forces sharp, late lane switches whose peak lateral acceleration exceeds tire traction.
+  \item \textbf{Sim-to-Real Friction:} Algorithms tightly coupled to Gazebo topics or \texttt{rclpy}/\texttt{rclcpp} boilerplate break when moved to physical hardware or unit tests.
+\end{enumerate}
+
+Our engineering story is built around solving all three problems by design. First, we froze all seven inter-package message contracts in \texttt{optimus\_interfaces} (v0.2.0) and separated every autonomy package into a \emph{pure-math core} and a \emph{thin ROS~2 shell}. Second, we built a \texttt{dev\_mode} isolation harness inside \texttt{optimus\_simulation} so Control, Planning, Estimation, and Perception could run closed-loop Gazebo tests independently from Day~1. Third, we formalized a \emph{Championship Playbook} linking vehicle physics, sensor tilt, minimum-jerk quintic splines, curvature feedforward, and an automated 2D Separating Axis Theorem (SAT) ground-truth evaluator (\texttt{optimus\_eval}) to systematically push cruising speed from \SI{0.85}{\meter\per\second} (\texttt{safe}) to \SI{1.85}{\meter\per\second} (\texttt{turbo}) without sacrificing zero-touch precision.
+
+% ============================================================================
+% 2. Robot Design
+% ============================================================================
+\section{Robot Design}
+\label{sec:robot_design}
+
+\subsection{Mechanical Platform and Parameterized URDF/Xacro}
+The Optimus platform is a compact rear-wheel-drive differential-drive mobile robot with a front passive caster, modeled in \texttt{optimus\_description} using parameterized Xacro (\texttt{optimus.urdf.xacro}, \texttt{optimus\_gazebo.xacro}, and \texttt{inertial\_macros.xacro}). Every physical dimension is externalized in \texttt{robot\_params.yaml} so that simulation geometry, evaluator footprints, and Milestone~2 hardware parameters stay synchronized from a single source of truth.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Optimus physical dimensions, inertial properties, and sensor mounting parameters.}
+  \label{tab:robot_params}
+  \begin{tabularx}{\textwidth}{@{}ll l X@{}}
+    \toprule
+    \textbf{Component} & \textbf{Parameter} & \textbf{Value} & \textbf{Notes / REP-103 Frame} \\
+    \midrule
+    \multirow{4}{*}{Chassis (\texttt{base\_link})}
+      & Length $\times$ Width $\times$ Height & \SI{0.280}{\meter} $\times$ \SI{0.180}{\meter} $\times$ \SI{0.080}{\meter} & Centered at $x = +\SI{0.080}{\meter}$ \\
+      & Outer wheel-to-wheel width & \SI{0.240}{\meter} & Fits \SI{0.40}{\meter} lane ($\le\SI{0.30}{\meter}$ spec) \\
+      & Mass & \SI{2.20}{\kilogram} & Box inertia tensor \\
+      & Safety margin & \SI{0.020}{\meter} & Corridor inflation parameter \\
+    \midrule
+    \multirow{3}{*}{Drive Wheels ($\times 2$)}
+      & Wheel radius ($r$) / width & \SI{0.035}{\meter} / \SI{0.025}{\meter} & Cylinder inertia, $\mu_1=\mu_2=1.0$ \\
+      & Track separation ($L_{\text{track}}$) & \SI{0.215}{\meter} & $y = \pm\SI{0.1075}{\meter}$ \\
+      & Mass / joint dynamics & \SI{0.25}{\kilogram} each & Damping \num{0.02}, friction \num{0.01} \\
+    \midrule
+    Front Caster & Radius / position / mass & \SI{0.015}{\meter} / $x=\SI{0.180}{\meter}$ / \SI{0.10}{\kilogram} & Low-friction sphere ($\mu=0.01$) \\
+    \midrule
+    \multirow{2}{*}{RGB-D Camera}
+      & Mount $(x, y, z)$ & $(0.130, 0.0, 0.180)\,\si{\meter}$ & Above \texttt{base\_footprint}; pitch $+\SI{15}{\degree}$ \\
+      & Resolution / FOV / rate & $640\times 480$ / \SI{70}{\degree} / \SI{30}{\hertz} & Clip $[\SI{0.10}{\meter}, \SI{10.0}{\meter}]$ \\
+    \midrule
+    IMU & Mount $(x, y, z)$ / rate & $(0.0, 0.0, 0.050)\,\si{\meter}$ / \SI{100}{\hertz} & $\sigma_\omega=\SI{0.002}{\radian\per\second}$, $\sigma_a=\SI{0.020}{\meter\per\square\second}$ \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Coordinate Frames and Sensor Rationale}
+Following ROS~REP-103 and REP-105 conventions, \texttt{base\_footprint} sits on the ground plane ($z=0$) directly between the rear drive axle, while \texttt{base\_link} is offset upward by $r = \SI{0.035}{\meter}$. The forward-facing RGB-D camera is pitched downward by $+\SI{15}{\degree}$ at height $z = \SI{0.180}{\meter}$: this places the lane tapes inside the lower image ROI for high-resolution lateral estimation while keeping the upper vertical ray above the horizon so obstacles at \SIrange{2.0}{3.5}{\meter} remain in view.
+
+\subsection{Hardware Transition Levers (Milestone~2)}
+Because the \SI{0.40}{\meter} lane taped with \SI{0.02}{\meter} black electrical tape leaves \SI{0.38}{\meter} of clear inner width, our \SI{0.240}{\meter} simulation envelope provides \SI{0.070}{\meter} of nominal lateral clearance per side. For the physical Milestone~2 vehicle, \texttt{robot\_params.yaml} allows tightening the outer track width to \SIrange{0.18}{0.20}{\meter} (increasing margin to \SIrange{0.09}{0.10}{\meter} per side) and pairing \SI{12}{\volt} metal-gear DC motors with built-in Hall quadrature encoders, a MOSFET H-bridge driver, a 3S LiPo battery, and a \SIrange{200}{500}{\hertz} microcontroller velocity loop.
+
+% ============================================================================
+% 3. System Architecture
+% ============================================================================
+\section{System Architecture}
+\label{sec:architecture}
+
+\subsection{Unidirectional 6-Stage Pipeline}
+Optimus is structured as a strict, unidirectional 6-stage ROS~2 pipeline (\Cref{fig:pipeline}). Data flows forward from sensors to wheel commands without circular dependencies, while \texttt{supervisor\_node} and \texttt{sim\_evaluator\_node} observe and orchestrate runs orthogonally.
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    scale=0.80, transform shape,
+    node distance=1.45cm and 2.95cm,
+    stage/.style={
+      rectangle, rounded corners=3pt, draw=asuBlue, fill=slateBg,
+      thick, align=center, minimum height=1.15cm, minimum width=2.6cm,
+      font=\footnotesize
+    },
+    mux/.style={
+      rectangle, rounded corners=3pt, draw=asuGold, fill=asuGold!10,
+      thick, align=center, minimum height=1.15cm, minimum width=2.6cm,
+      font=\footnotesize
+    },
+    arr/.style={-{Stealth[length=2.4mm]}, thick, color=asuTeal},
+    lbl/.style={font=\tiny\ttfamily, color=black!85, align=center}
+  ]
+    \node[stage] (sim) {\textbf{1. Gazebo / HW}\\RGB-D, IMU, Encoders};
+    \node[stage, right=of sim] (est) {\textbf{2. Estimation}\\\texttt{sensor\_cov} + \texttt{ekf}};
+    \node[stage, right=of est] (perc) {\textbf{3. Perception}\\Lane + Obstacle};
+    \node[stage, below=of perc] (wm) {\textbf{4. World Model}\\\texttt{world\_model\_node}};
+    \node[stage, left=of wm] (plan) {\textbf{5. Planning}\\\texttt{MissionFSM} + Spline};
+    \node[stage, left=of plan] (ctrl) {\textbf{6. Control}\\C++17 Trackers};
+    \node[mux, below=1.25cm of ctrl] (mux) {\textbf{\texttt{twist\_mux}}\\Sole \texttt{/cmd\_vel} Owner};
+
+    \draw[arr] (sim.east) -- node[above=3pt, lbl]{\texttt{/wheel/odom}\\\texttt{/imu/data}} (est.west);
+    \draw[arr] (est.east) -- node[above=3pt, lbl]{\texttt{/odometry/filtered}\\TF \texttt{odom->base}} (perc.west);
+    \draw[arr] (perc.south) -- node[right=4pt, lbl]{\texttt{/perception/*}} (wm.north);
+    \draw[arr] (wm.west) -- node[above=3pt, lbl]{\texttt{/environment/state}} (plan.east);
+    \draw[arr] (plan.west) -- node[above=3pt, lbl]{\texttt{/planning/trajectory}} (ctrl.east);
+    \draw[arr] (ctrl.south) -- node[right=4pt, lbl]{\texttt{/cmd\_vel\_nav} (prio 10)} (mux.north);
+    \draw[arr, dashed, color=asuGold]
+      (mux.west) -- ++(-1.1cm, 0)
+      |- node[pos=0.25, left=3pt, lbl]{\texttt{/cmd\_vel}} (sim.west);
+  \end{tikzpicture}
+  \caption{Unidirectional 6-stage ROS~2 Humble runtime pipeline with \texttt{twist\_mux} command arbitration.}
+  \label{fig:pipeline}
+\end{figure}
+
+\subsection{Two-Level Decoupling and Single-Owner Invariants}
+Three architectural invariants guarantee modularity and prevent race conditions:
+\begin{enumerate}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{Pure-Core vs.\ Thin-Shell Decoupling:} Every autonomy package separates transport (\texttt{*\_node}) from math (\texttt{core/} in Python or \texttt{include/} in C++17). Core libraries contain zero \texttt{rclpy}/\texttt{rclcpp} imports, enabling deterministic L1 unit tests and zero-friction algorithm swapping.
+  \item \textbf{Single-Owner Invariants:} Only \texttt{optimus\_estimation} broadcasts \texttt{odom -> base\_footprint} (Gazebo's \texttt{DiffDrive} TF is never bridged); only \texttt{twist\_mux} publishes \texttt{/cmd\_vel} (arbitrating E-stop lock priority~255, teleop~100, and navigation~10); and only \texttt{supervisor\_node} executes \texttt{/optimus/reset\_run}.
+  \item \textbf{Frozen Message Contracts (\texttt{optimus\_interfaces} v0.2.0):} Seven custom messages (\Cref{tab:interfaces}) decouple all sub-teams.
+\end{enumerate}
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Frozen \texttt{optimus\_interfaces} (v0.2.0) message contracts.}
+  \label{tab:interfaces}
+  \begin{tabularx}{\textwidth}{@{}llX@{}}
+    \toprule
+    \textbf{Message} & \textbf{Frame / Producer} & \textbf{Key Fields} \\
+    \midrule
+    \texttt{LaneState} & \texttt{base\_footprint} / Perception & \texttt{lateral\_error}, \texttt{heading\_error}, \texttt{tape\_offsets\_y[]}, \texttt{confidence} \\
+    \texttt{Obstacle}, \texttt{ObstacleArray} & \texttt{base\_footprint} / Perception & \texttt{x\_front}, \texttt{y\_center}, \texttt{width}, \texttt{length}, \texttt{height}, \texttt{lane\_id}, \texttt{confirmed} \\
+    \texttt{EnvironmentState} & \texttt{odom} / World Model & \texttt{track\_y\_offset}, \texttt{track\_heading}, \texttt{progress\_s}, \texttt{right/left\_lane\_blocked} \\
+    \texttt{LocalTrajectory}, \texttt{TrajectoryPoint} & \texttt{odom} / Planning & \texttt{mode}, \texttt{target\_speed}, $(x,y,\theta,v,\omega,\kappa)$, \texttt{left/right\_bound} \\
+    \texttt{MissionStatus} & --- / Planning & \texttt{state} (0--8), \texttt{task\_mode}, \texttt{elapsed\_time\_s}, \texttt{progress\_s} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ============================================================================
+% 4. Mathematical Modeling
+% ============================================================================
+\section{Mathematical Modeling}
+\label{sec:math}
+
+\subsection{Differential-Drive Kinematics}
+Let the robot pose in the \texttt{odom} frame be $\mathbf{q} = [x,\, y,\, \psi]^\top$. Given left and right wheel angular velocities $(\omega_L, \omega_R)$, wheel radius $r$, and track separation $L_{\text{track}}$, the body linear and angular velocities $(v, \omega)$ and continuous-time kinematics are:
+\begin{equation}
+  v = \frac{r}{2}(\omega_R + \omega_L), \qquad
+  \omega = \frac{r}{L_{\text{track}}}(\omega_R - \omega_L), \qquad
+  \begin{bmatrix} \dot{x} \\ \dot{y} \\ \dot{\psi} \end{bmatrix}
+  = \begin{bmatrix} \cos\psi & 0 \\ \sin\psi & 0 \\ 0 & 1 \end{bmatrix}
+    \begin{bmatrix} v \\ \omega \end{bmatrix}.
+\end{equation}
+
+\subsection{Camera Projection and Ground-Plane Reconstruction}
+For a camera mounted at $(x_c, 0, z_c)$ in \texttt{base\_footprint} with downward pitch $\theta_p = +\SI{15}{\degree}$ and intrinsics $(f_x, f_y, c_x, c_y)$, a pixel $(u, v)$ has normalized camera coordinates $x_n = (u - c_x)/f_x$ and $y_n = (v - c_y)/f_y$.
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{Monocular Floor Back-Projection ($z=0$):} The ray components in \texttt{base\_footprint} are $f_{\text{fwd}} = \cos\theta_p - y_n\sin\theta_p$ and $d_{\text{down}} = \sin\theta_p + y_n\cos\theta_p$, yielding ground intersection $t = z_c / d_{\text{down}}$, $x = x_c + t f_{\text{fwd}}$, $y = -t x_n$.
+  \item \textbf{RGB-D 3D Back-Projection:} Given valid depth $d$, $(x_c^{\text{cam}}, y_c^{\text{cam}}) = (x_n d, y_n d)$ transforms into \texttt{base\_footprint} as:
+  \begin{equation}
+    x = x_c + d\cos\theta_p - y_c^{\text{cam}}\sin\theta_p, \qquad
+    y = -x_c^{\text{cam}}, \qquad
+    z = z_c - \bigl(d\sin\theta_p + y_c^{\text{cam}}\cos\theta_p\bigr).
+  \end{equation}
+\end{itemize}
+
+\subsection{Minimum-Jerk Quintic Lane-Change Spline and Curvature Physics}
+During a lane change of lateral displacement $\Delta y = y_1 - y_0 = \pm\SI{0.40}{\meter}$ over longitudinal distance $L_s$, we parameterize normalized progress $u = (s - s_0)/L_s \in [0, 1]$ using a fifth-order minimum-jerk polynomial:
+\begin{equation}
+  p(u) = 10u^3 - 15u^4 + 6u^5, \qquad
+  p'(u) = 30u^2(1-u)^2, \qquad
+  p''(u) = 60u(1 - 3u + 2u^2),
+\end{equation}
+which guarantees $C^2$ continuity ($p'(0)=p'(1)=p''(0)=p''(1)=0$) and zero curvature spikes at lane entry and exit. The track-frame lateral profile $d(s) = y_0 + \Delta y\, p(u)$ yields signed path curvature and feedforward angular rate:
+\begin{equation}
+  \kappa(s) = \frac{d''(s)}{\bigl(1 + (d'(s))^2\bigr)^{3/2}}
+  = \frac{(\Delta y / L_s^2)\,p''(u)}{\bigl(1 + (\Delta y/L_s)^2 (p'(u))^2\bigr)^{3/2}},
+  \qquad \omega_{\text{ff}} = v_{\text{ref}}\,\kappa(s).
+\end{equation}
+Evaluating $p''(u)$ at its extremum $u = \frac{1}{2} \pm \frac{1}{2\sqrt{3}}$ gives the theoretical peak curvature $\kappa_{\max} \approx \frac{5.77\,|\Delta y|}{L_s^2}$ and lateral acceleration $a_y = v^2 \kappa_{\max}$. A late switch ($L_s = \SI{0.60}{\meter}$) at \SI{1.5}{\meter\per\second} would demand $a_y = \SI{14.4}{\meter\per\square\second}$ ($1.47\,g$), causing immediate tire slip. By confirming obstacles at \SIrange{2.0}{2.8}{\meter} and executing an early flying switch with $L_s = \SI{1.80}{\meter}$, peak curvature drops to $\kappa_{\max} \approx \SI{0.712}{\per\meter}$ ($a_y \approx \SI{1.60}{\meter\per\square\second} = 0.16\,g$), enabling full-speed lane changes without braking.
+
+% ============================================================================
+% 5. Simulation Methodology
+% ============================================================================
+\section{Simulation Methodology}
+\label{sec:sim}
+
+\subsection{Gazebo Fortress Worlds and Bridges}
+Both competition tracks are modeled in \texttt{optimus\_simulation} using Gazebo Fortress (\texttt{gz-sim}, \texttt{ogre2} renderer, \SI{1}{\milli\second} ODE physics step, real-time factor $1.0$):
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{Task~1 (\texttt{task1\_world.sdf}):} \SI{11.0}{\meter} single-lane track ($x \in [-0.5, 10.5]\,\si{\meter}$) with \SI{0.02}{\meter}-wide black tapes at $y = \pm\SI{0.20}{\meter}$ and green finish posts at $x = \SI{10.0}{\meter}$.
+  \item \textbf{Task~2 (\texttt{task2\_world.sdf}):} \SI{11.0}{\meter} two-lane track with three parallel tapes at $y \in \{-0.20, +0.20, +0.60\}\,\si{\meter}$, a box obstacle (\SI{0.24}{\meter}$\times$\SI{0.22}{\meter}$\times$\SI{0.25}{\meter}) at $(4.0, 0.0)\,\si{\meter}$ in the right lane, and a bag obstacle (\SI{0.26}{\meter}$\times$\SI{0.22}{\meter}$\times$\SI{0.28}{\meter}) at $(8.0, 0.40)\,\si{\meter}$ in the left lane.
+\end{itemize}
+\texttt{ros\_gz\_bridge} bridges \texttt{/clock}, \texttt{/cmd\_vel}, \texttt{/wheel/odom}, \texttt{/imu/data}, \texttt{/camera/camera\_info}, \texttt{/ground\_truth/odom}, and \texttt{/joint\_states}, while \texttt{ros\_gz\_image} bridges RGB and depth images with \texttt{sensor\_data} QoS. All nodes enforce \texttt{use\_sim\_time: true}.
+
+\subsection{Parallel Development via \texttt{dev\_mode} and the L0--L6 Ladder}
+To eliminate integration bottlenecks across eight engineers, \texttt{sim\_bringup.launch.py} provides a fail-fast \texttt{dev\_mode} selector (\Cref{tab:dev_mode}) that injects Gazebo-only mocks from \texttt{optimus\_simulation}, ensuring autonomy packages never import \texttt{/ground\_truth/odom}. Development follows an L0--L6 verification ladder: L0 (design review), L1 (pure-core \texttt{pytest}/\texttt{gtest}), L2 (\texttt{colcon build} smoke tests), L3 (isolated and full-stack Gazebo runs), and L4--L6 (physical hardware commissioning).
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Parallel \texttt{dev\_mode} isolation configurations in \texttt{sim\_bringup.launch.py}.}
+  \label{tab:dev_mode}
+  \begin{tabularx}{\textwidth}{@{}llX@{}}
+    \toprule
+    \textbf{\texttt{dev\_mode}} & \textbf{Active Real Subsystem(s)} & \textbf{Injected Mocks / Shims} \\
+    \midrule
+    \texttt{disabled} \textit{(default)} & Full stack (Estimation, Perception, Planning, Control) & None \\
+    \texttt{control\_only} & \texttt{optimus\_control} & \texttt{mock\_trajectory\_node}, \texttt{gt\_odom\_shim\_node} \\
+    \texttt{planning\_only} & \texttt{optimus\_planning} & \texttt{mock\_environment\_node}, \texttt{mock\_controller\_node} \\
+    \texttt{estimation\_only} & \texttt{optimus\_estimation} & \texttt{mock\_trajectory\_node}, \texttt{mock\_controller\_node} \\
+    \texttt{perception\_sim} & \texttt{optimus\_estimation} + \texttt{optimus\_perception} & Teleop via \texttt{/cmd\_vel\_teleop} \\
+    \texttt{perception\_bag} & \texttt{optimus\_perception} & Offline MCAP bag replay \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ============================================================================
+% 6. Perception Algorithms
+% ============================================================================
+\section{Perception Algorithms}
+\label{sec:perception}
+
+\subsection{Lane Detection (\texttt{ThresholdCentroidDetector})}
+\texttt{lane\_detector\_node} processes $640 \times 480$ RGB frames in a configurable ground ROI ($\text{rows } [0.45h, 0.85h]$):
+\begin{enumerate}[leftmargin=1.5em, itemsep=2pt]
+  \item Convert to grayscale, apply inverse binary thresholding (\texttt{dark\_threshold=100}), and close gaps with a $5\times 5$ morphological kernel.
+  \item Scan every $8$th row bottom-to-top to extract dark horizontal runs of width \SIrange{3}{45}{px} (ignoring border-touching artifacts), link centers within \SI{25}{px} across adjacent scanlines, and retain tapes with $\ge 10$ points.
+  \item Back-project all pixels onto $z=0$ in \texttt{base\_footprint}, fit $y = m x + b$ via least squares, and evaluate lateral offsets at $x_{\text{lookahead}} = \SI{0.60}{\meter}$ to populate the sorted \texttt{tape\_offsets\_y[]} array (capturing all three tapes in Task~2).
+  \item Compute \texttt{lateral\_error}, \texttt{heading\_error}, and confidence ($1.0$ when measured width matches \SI{0.40}{\meter} within $\pm\SI{0.05}{\meter}$, $0.5$ on single-tape fallback).
+\end{enumerate}
+
+\subsection{Depth Obstacle Detection (\texttt{DepthRoiDetector})}
+\texttt{obstacle\_detector\_node} filters valid depth measurements in $[\SI{0.25}{\meter}, \SI{4.00}{\meter}]$, back-projects pixels into \texttt{base\_footprint}, and keeps points within the obstacle height band $z \in [\SI{0.03}{\meter}, \SI{0.60}{\meter}]$ and lateral corridor $|y| < \SI{0.65}{\meter}$. Points are binned into a \SI{0.02}{\meter} occupancy grid ($\ge 3$ points/cell), dilated ($3\times 3$), and clustered via 8-connected components ($\ge 4$ cells). Robust bounding boxes use 1st/99th percentiles for $(x_{\text{front}}, x_{\text{back}}, y_{\text{right}}, y_{\text{left}}, \text{height})$, and confidence is capped at $0.5$ whenever a cluster touches the image border (truncation guard).
+
+\subsection{Temporal World Model (\texttt{LocalWorldModel})}
+\texttt{world\_model\_node} fuses perception with \texttt{/odometry/filtered} in a run-local track frame $(\text{origin}, \hat{\psi}_{\text{track}}, \hat{y}_{\text{offset}})$:
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{Timestamp-Matched Pose Interpolation:} A \SI{3.0}{\second} odometry ring buffer linearly interpolates $(x, y, \psi)$ to each camera message's exact acquisition stamp, eliminating motion-skew errors at \SI{1.85}{\meter\per\second}.
+  \item \textbf{Multi-Lane Disambiguation \& Track Blending:} Using Task~2's 3-tape \texttt{tape\_offsets\_y[]}, the model identifies whether the robot is in the right or left lane and smoothly blends track heading ($\alpha_\psi = 0.05$) and offset ($\alpha_y = 0.20$) while rejecting outliers $> \SI{15}{\degree}$.
+  \item \textbf{Persistent Obstacle Tracking:} Detections are projected into track coordinates (compensating for slanted front faces when $|\psi_{\text{robot}} - \hat{\psi}_{\text{track}}| \ge \SI{2}{\degree}$), associated via nearest-neighbor gating (\SI{0.40}{\meter}), smoothed with EMA ($\alpha = 0.40$), confirmed after $3$ hits, and retained for \SI{0.60}{\meter} past the robot's rear. Confirmed obstacles within \SI{3.5}{\meter} ahead set \texttt{right\_lane\_blocked} or \texttt{left\_lane\_blocked}.
+\end{itemize}
+
+% ============================================================================
+% 7. State Estimation
+% ============================================================================
+\section{State Estimation}
+\label{sec:estimation}
+
+Gazebo Fortress's \texttt{DiffDrive} and \texttt{Imu} plugins emit zero-valued covariance matrices, which cause \texttt{robot\_localization}'s \texttt{ekf\_node} to either reject measurements or suffer numerical divergence. To solve this cleanly without hardcoding simulation hacks into the EKF, we implemented a C++17 \texttt{sensor\_covariance\_node} (\texttt{optimus\_estimation}) wrapped around a pure-C++ \texttt{conditionSquareCovariance} core:
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item When \texttt{fill\_zeros\_only: true}, any zero or non-finite diagonal variance is replaced with calibrated defaults ($\sigma_{v_x}^2 = 10^{-3}$, $\sigma_{v_y}^2 = 10^{-4}$, $\sigma_{\omega_z,\text{imu}}^2 = 4\times 10^{-6}$, $\sigma_{a,\text{imu}}^2 = 4\times 10^{-4}$), while positive covariances from real hardware drivers and the IMU \texttt{-1.0} orientation sentinel are preserved untouched.
+  \item \texttt{ekf\_filter\_node} runs at \SI{50}{\hertz} in \texttt{two\_d\_mode}, fusing linear velocities $(v_x, v_y)$ from \texttt{/estimation/wheel/odom} and yaw rate $\omega_z$ from \texttt{/estimation/imu/data} to publish \texttt{/odometry/filtered} and the sole \texttt{odom -> base\_footprint} TF.
+\end{itemize}
+For ablation benchmarking, we also built a C++17 \texttt{wheel\_odom\_estimator\_node} using midpoint RK2 integration of $(v_x, \omega_z)$ from wheel encoders alone.
+
+% ============================================================================
+% 8. Control & Planning Design
+% ============================================================================
+\section{Planning and Control Design}
+\label{sec:control}
+
+\subsection{9-State Mission FSM and Speed-Adaptive Triggering}
+\texttt{behavior\_planner\_node} executes a pure-Python 9-state \texttt{MissionFSM} (\texttt{IDLE}, \texttt{READY}, \texttt{STOPPED}, \texttt{ERROR}, \texttt{FOLLOW\_RIGHT}, \texttt{SWITCH\_LEFT}, \texttt{FOLLOW\_LEFT}, \texttt{SWITCH\_RIGHT}, \texttt{FINISH}) at \SI{20}{\hertz}. Crucially, Task~2 lane switches are \textbf{100\% sensor-triggered}—never hardcoded to \SI{4}{\meter} or \SI{8}{\meter}:
+\begin{equation}
+  L_{\text{switch}}(v) = \operatorname{clip}\bigl(v \cdot t_{\text{sw}},\, 1.20,\, 1.80\bigr)\,\si{\meter}, \qquad
+  d_{\text{trigger}}(v) = L_{\text{switch}}(v) + \SI{0.80}{\meter},
+\end{equation}
+with $t_{\text{sw}} = \SI{1.5}{\second}$. Before switching, the FSM checks adjacent-lane clearance over $[s - \SI{0.35}{\meter},\, s + L_{\text{switch}} + \SI{0.50}{\meter}]$ and enforces a \texttt{PassLock} so the robot never re-enters a passed lane until clearing the obstacle's rear edge by \SI{0.35}{\meter}. Completion uses a gated two-signal finish rule: either tape-end rollout (\SI{0.65}{\meter} after $\ge 5$ tape-lost frames armed past $s \ge \SI{9.20}{\meter}$) or an odometry backstop at $s \ge \SI{10.35}{\meter}$.
+
+\subsection{C++17 Trajectory Trackers and Velocity Smoother}
+\texttt{motion\_controller\_node} runs at \SI{50}{\hertz} using sim-clock-safe timers, a \SI{0.25}{\second} trajectory staleness watchdog, and smooth \texttt{MODE\_FINISH} deceleration. Given REP-103 closest-point path errors $(e_y, e_\psi)$ in \texttt{odom}, we evaluate two pure-C++17 \texttt{TrackerBase} implementations:
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{\texttt{PIDTracker} (with Curvature Feedforward):}
+  \begin{equation}
+    \omega_{\text{cmd}} = \operatorname{clip}\Bigl(v_{\text{ref}}\,\kappa_{\text{ref}} - k_y e_y - k_\psi e_\psi - k_i \int e_y\,dt,\; -\omega_{\max},\; \omega_{\max}\Bigr),
+  \end{equation}
+  with $k_y = 7.5$, $k_\psi = 5.1$, $k_i = 0.0$, and anti-windup clamping.
+  \item \textbf{\texttt{PurePursuitTracker}:} Uses speed-adaptive lookahead $l_d = \operatorname{clip}(0.25\,v_{\text{ref}} + 0.30,\, 0.30,\, 0.90)\,\si{\meter}$, transforms the lookahead target to body frame $(x_{\text{loc}}, y_{\text{loc}})$, and commands $\omega_{\text{cmd}} = v_{\text{ref}} \cdot \frac{2 y_{\text{loc}}}{x_{\text{loc}}^2 + y_{\text{loc}}^2}$.
+  \item \textbf{\texttt{VelocitySmoother}:} Enforces symmetric acceleration limits ($a_{\max}, \alpha_{\max}$) via discrete Euler ramping while storing the \emph{pre-deadband} command internally so deadband zeroing never stalls startup ramps.
+\end{itemize}
+
+% ============================================================================
+% 9. ROS 2 Implementation & Evaluation Suite
+% ============================================================================
+\section{ROS~2 Implementation, Tooling, and Ground-Truth Evaluator}
+\label{sec:ros2}
+
+The workspace comprises nine modular \texttt{colcon} packages (\Cref{tab:packages}), three competition speed presets (\Cref{tab:profiles}), and a dedicated operator/evaluation suite (\texttt{optimus\_eval} + \texttt{supervisor\_node}).
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Summary of the nine ROS~2 Humble \texttt{colcon} packages in \texttt{src/}.}
+  \label{tab:packages}
+  \begin{tabularx}{\textwidth}{@{}llX@{}}
+    \toprule
+    \textbf{Package} & \textbf{Build Type} & \textbf{Responsibility} \\
+    \midrule
+    \texttt{optimus\_interfaces} & \texttt{ament\_cmake} & Frozen v0.2.0 \texttt{.msg} contracts (7 messages) \\
+    \texttt{optimus\_description} & \texttt{ament\_cmake} & Parameterized URDF/Xacro model and sensor plugins \\
+    \texttt{optimus\_simulation} & \texttt{ament\_cmake} & Task~1/2 SDF worlds, \texttt{ros\_gz} bridges, \texttt{twist\_mux}, \texttt{dev\_mode} mocks \\
+    \texttt{optimus\_estimation} & \texttt{ament\_cmake} & C++17 \texttt{sensor\_covariance\_node}, \texttt{ekf\_rl}, \texttt{wheel\_only} RK2 node \\
+    \texttt{optimus\_perception} & \texttt{ament\_python} & Lane detector, depth obstacle detector, \texttt{world\_model\_node} \\
+    \texttt{optimus\_planning} & \texttt{ament\_python} & 9-state \texttt{MissionFSM} and quintic/cubic trajectory generators \\
+    \texttt{optimus\_control} & \texttt{ament\_cmake} & C++17 \texttt{motion\_controller\_node}, PID, Pure Pursuit, \texttt{VelocitySmoother} \\
+    \texttt{optimus\_eval} & \texttt{ament\_python} & SAT \texttt{sim\_evaluator\_node}, PyQt5 Arcade HUD, RViz2/PlotJuggler/analyzers \\
+    \texttt{optimus\_bringup} & \texttt{ament\_python} & \texttt{sim\_bringup.launch.py}, \texttt{supervisor\_node}, \texttt{safe/fast/turbo} presets \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \caption{Three-run competition speed presets in \texttt{optimus\_bringup/config/profiles/}.}
+  \label{tab:profiles}
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    \textbf{Profile} & \textbf{\texttt{target\_speed} [\si{\meter\per\second}]} & \textbf{\texttt{v\_max} [\si{\meter\per\second}]} & \textbf{\texttt{omega\_max} [\si{\radian\per\second}]} & \textbf{\texttt{a\_max} [\si{\meter\per\square\second}]} & \textbf{\texttt{alpha\_max} [\si{\radian\per\square\second}]} \\
+    \midrule
+    \texttt{safe} & 0.85 & 0.90 & 2.20 & 1.40 & 4.50 \\
+    \texttt{fast} & 1.40 & 1.50 & 3.00 & 2.20 & 6.50 \\
+    \texttt{turbo} & 1.85 & 2.00 & 3.80 & 2.80 & 8.50 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+To measure compliance objectively against the MCT443s rubric, \texttt{sim\_evaluator\_node} runs a pure-Python 2D \textbf{Separating Axis Theorem (SAT)} geometry engine over four axes per wheel and chassis oriented bounding box (OBB) against every SDF tape and obstacle AABB. Rising-edge contact trackers with 3-tick hysteresis count exact \texttt{outer\_tape\_touches}, \texttt{obstacle\_collisions}, minimum clearances, and nose-crossing time. \Cref{fig:visuals} shows the live Gazebo Fortress scene, RViz2 \texttt{e2e\_debug.rviz} markers, and PyQt5 Arcade HUD captured mid-maneuver during a Task~2 run.
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\linewidth, height=4.4cm, keepaspectratio]{gazebo_task2.png}
+    \caption{Gazebo Fortress Task~2 scene}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\linewidth, height=4.4cm, keepaspectratio]{rviz_e2e.png}
+    \caption{RViz2 world model \& debug image}
+  \end{subfigure}
+
+  \vspace{0.4cm}
+  \begin{subfigure}[t]{0.36\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{sim_hud.png}
+    \caption{PyQt5 Arcade HUD}
+  \end{subfigure}
+  \caption{Live Task~2 simulation visualization: (a) Optimus in the Gazebo Fortress Task~2 world; (b) RViz2 (\texttt{e2e\_debug.rviz}) showing the perception debug image, vision-anchored lane slabs, confirmed obstacle~\#1, and planned path; (c) live PyQt5 HUD telemetry.}
+  \label{fig:visuals}
+\end{figure}
+
+% ============================================================================
+% 10. Experimental Results & Performance Analysis
+% ============================================================================
+\section{Experimental Results and Performance Analysis}
+\label{sec:results}
+
+\subsection{L1 Pure-Core Unit Verification}
+All 102 pure-algorithm L1 unit tests pass in under \SI{0.3}{\second} without ROS~2 runtime or Gazebo: \texttt{optimus\_estimation} (6/6 GTest), \texttt{optimus\_control} (13/13 GTest), \texttt{optimus\_perception} (28/28 \texttt{pytest}), \texttt{optimus\_planning} (44/44 \texttt{pytest}), and \texttt{optimus\_eval} (11/11 \texttt{pytest}).
+
+\subsection{Full-Stack Task~1 and Task~2 Scorecards}
+We executed full-stack (\texttt{dev\_mode:=disabled}, \texttt{ekf\_rl}, \texttt{pure\_pursuit}) closed-loop Gazebo simulations across all three presets (\Cref{tab:scorecards}). Every run achieved \textbf{zero outer-tape touches} and \textbf{zero obstacle collisions}.
+
+\begin{table}[H]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{3.5pt}
+  \caption{Full-stack Gazebo Fortress competition scorecards (\texttt{dev\_mode:=disabled}, \texttt{ekf\_rl}).}
+  \label{tab:scorecards}
+  \begin{tabular}{@{}llcccccc@{}}
+    \toprule
+    \textbf{Task} & \textbf{Profile (Ctrl)} & \textbf{Nose [\si{\second}]} & \textbf{Clear [\si{\second}]} & \textbf{Touches} & \textbf{Collisions} & \textbf{Min Tape} & \textbf{Min Obs} \\
+    \midrule
+    Task~1 & \texttt{safe} (\texttt{pure\_pursuit}) & 11.640 & 11.960 & 0 & 0 & \SI{0.069}{\meter} & --- \\
+    Task~1 & \texttt{fast} (\texttt{pure\_pursuit}) & 7.160 & 7.360 & 0 & 0 & \SI{0.069}{\meter} & --- \\
+    Task~1 & \texttt{turbo} (\texttt{pure\_pursuit}) & \textbf{5.500} & \textbf{5.660} & 0 & 0 & \SI{0.069}{\meter} & --- \\
+    \midrule
+    Task~2 & \texttt{safe} (\texttt{pure\_pursuit}) & 11.820 & 12.140 & 0 & 0 & \SI{0.054}{\meter} & \SI{0.176}{\meter} \\
+    Task~2 & \texttt{fast} (\texttt{pure\_pursuit}) & 7.260 & 7.460 & 0 & 0 & \SI{0.056}{\meter} & \SI{0.179}{\meter} \\
+    Task~2 & \texttt{fast} (\texttt{pid}) & 7.280 & 7.480 & 0 & 0 & \SI{0.057}{\meter} & \SI{0.165}{\meter} \\
+    Task~2 & \texttt{turbo} (\texttt{pure\_pursuit}) & \textbf{5.560} & \textbf{5.720} & 0 & 0 & \SI{0.049}{\meter} & \SI{0.187}{\meter} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Estimation Ablation: \texttt{ekf\_rl} vs.\ \texttt{wheel\_only}}
+Using MCAP bag recordings analyzed by \texttt{analyze\_estimation.py} (\Cref{tab:est_bench} and \Cref{fig:est_analysis}), we compared \texttt{ekf\_rl} against \texttt{wheel\_only} on Task~2 (\texttt{safe}). Pure wheel odometry accumulates yaw error during the first lane switch, drifting \SI{0.0940}{\meter} laterally by the finish line. Fusing the \SI{100}{\hertz} IMU yaw rate via \texttt{ekf\_rl} cuts final drift by \textbf{13$\times$} to \SI{0.0072}{\meter} and reduces XY RMSE by \textbf{6.4$\times$}.
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4.5pt}
+  \caption{Estimation benchmark on Task~2 (\texttt{safe}) comparing \texttt{ekf\_rl} vs.\ \texttt{wheel\_only}.}
+  \label{tab:est_bench}
+  \begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    \textbf{Estimator} & \textbf{Samples} & \textbf{RMSE XY [\si{\meter}]} & \textbf{Max XY [\si{\meter}]} & \textbf{RMSE Yaw [\si{\radian}]} & \textbf{Final Drift [\si{\meter}]} & \textbf{Cov Valid} \\
+    \midrule
+    \texttt{ekf\_rl} & 720 & \textbf{0.0112} & \textbf{0.0170} & \textbf{0.0051} & \textbf{0.0072} & 1.00 \\
+    \texttt{wheel\_only} & 690 & 0.0712 & 0.0996 & 0.0137 & 0.0940 & 1.00 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.88\textwidth]{estimation_analysis.png}
+  \caption{Estimation accuracy on Task~2 (\texttt{safe}): \texttt{ekf\_rl} tracks ground truth within \SI{0.017}{\meter} max error, whereas \texttt{wheel\_only} drifts \SI{0.094}{\meter} after the lane switches.}
+  \label{fig:est_analysis}
+\end{figure}
+
+\subsection{Planning \& Control Analysis across Speed Presets and Trackers}
+\Cref{fig:plan_analysis} confirms the exact 9-state FSM sequence (\texttt{READY -> FOLLOW\_RIGHT -> SWITCH\_LEFT -> FOLLOW\_LEFT -> SWITCH\_RIGHT -> FOLLOW\_RIGHT -> FINISH}) on Task~2 \texttt{fast}, with a measured peak curvature of \SI{0.6815}{\per\meter} closely matching our theoretical quintic prediction (\SI{0.712}{\per\meter}). Across \texttt{safe}, \texttt{fast}, and \texttt{turbo} (\Cref{fig:ctrl_analysis} and \Cref{tab:ctrl_bench}), \texttt{pure\_pursuit} maintains RMS cross-track error below \SI{0.032}{\meter} even at \SI{1.85}{\meter\per\second}. Furthermore, comparing \texttt{pid} vs.\ \texttt{pure\_pursuit} on Task~2 \texttt{fast} (\Cref{fig:ctrl_cmp}) reveals a classic control trade-off: curvature-feedforward \texttt{pid} achieves sub-centimeter tracking (\SI{0.0099}{\meter} RMS $e_y$), whereas \texttt{pure\_pursuit} reduces peak angular velocity by \SI{27}{\percent} (\SI{1.140}{\radian\per\second} vs.\ \SI{1.555}{\radian\per\second}) for smoother high-speed cornering.
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4.5pt}
+  \caption{Control tracking benchmarks on Task~2 across presets and controllers.}
+  \label{tab:ctrl_bench}
+  \begin{tabular}{@{}llccccc@{}}
+    \toprule
+    \textbf{Profile} & \textbf{Controller} & \textbf{RMS $e_y$ [\si{\meter}]} & \textbf{Max $|e_y|$ [\si{\meter}]} & \textbf{RMS $e_\psi$ [\si{\radian}]} & \textbf{Max $v$ [\si{\meter\per\second}]} & \textbf{Max $|\omega|$ [\si{\radian\per\second}]} \\
+    \midrule
+    \texttt{safe} & \texttt{pure\_pursuit} & 0.0243 & 0.0716 & 0.0565 & 0.850 & 1.182 \\
+    \texttt{fast} & \texttt{pure\_pursuit} & 0.0217 & 0.0574 & 0.0396 & 1.400 & 1.140 \\
+    \texttt{fast} & \texttt{pid} (w/ FF) & \textbf{0.0099} & \textbf{0.0291} & \textbf{0.0287} & 1.400 & 1.555 \\
+    \texttt{turbo} & \texttt{pure\_pursuit} & 0.0311 & 0.0844 & 0.0555 & 1.850 & 1.431 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.86\textwidth]{planning_analysis.png}
+  \caption{Planning benchmark on Task~2 (\texttt{fast}): FSM state progression, speed-adaptive quintic curvature (\SI{0.6815}{\per\meter} peak), and corridor margin.}
+  \label{fig:plan_analysis}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.86\textwidth]{control_analysis.png}
+  \caption{Control benchmark on Task~2 across \texttt{safe}, \texttt{fast}, and \texttt{turbo} profiles using \texttt{pure\_pursuit}.}
+  \label{fig:ctrl_analysis}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.86\textwidth]{control_cmp.png}
+  \caption{A/B controller comparison on Task~2 (\texttt{fast}): \texttt{pure\_pursuit} vs.\ curvature-feedforward \texttt{pid}.}
+  \label{fig:ctrl_cmp}
+\end{figure}
+
+% ============================================================================
+% 11. Discussion, Conclusions & Future Work
+% ============================================================================
+\section{Discussion, Conclusions, and Future Work}
+\label{sec:conclusions}
+
+\subsection{Key Engineering Takeaways}
+Project Optimus demonstrates that disciplined software architecture directly translates to competitive robotics performance:
+\begin{enumerate}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{Two-level decoupling and \texttt{dev\_mode}} allowed all subsystems to mature independently and integrate cleanly into a full-stack ROS~2 pipeline with 102/102 passing L1 unit tests.
+  \item \textbf{Physics-informed planning and control}—early \SIrange{2.0}{2.6}{\meter} depth confirmation paired with speed-adaptive quintic splines and curvature feedforward—enabled \SI{1.85}{\meter\per\second} \texttt{turbo} runs in \SI{5.500}{\second} (Task~1) and \SI{5.560}{\second} (Task~2) with zero tape touches and zero collisions.
+  \item \textbf{Automated SAT evaluation} eliminated guesswork during tuning and provided immediate, objective scorecards for every parameter change.
+\end{enumerate}
+
+\subsection{Limitations and Milestone~2 Roadmap}
+In Milestone~1, \texttt{stanley} and \texttt{mpc} controllers as well as the \texttt{ipm\_sliding\_window} perception backend remain stubbed (falling back cleanly to \texttt{pid} and \texttt{threshold\_centroid}, respectively). Additionally, \texttt{analyze\_perception.py} reported zero lane samples on our full-stack bag because \texttt{record\_eval\_bag.sh} records \texttt{/environment/state} and \texttt{/perception/lane\_state}, whereas camera-ground-truth alignment in offline replay requires matching \texttt{/ground\_truth/odom} timestamps. For Milestone~2, Team~13 will assemble the physical vehicle using \SI{12}{\volt} metal-gear Hall-encoder motors, deploy \texttt{optimus\_hardware} through the L4--L6 commissioning ladder, complete the optional MATLAB/Simulink cross-validation model, and implement a corridor-constrained LTV-MPC tracker for physical race day.
+
+% ============================================================================
+% Appendix: Team Responsibility Sheet (§9.4)
+% ============================================================================
+\appendix
+\section{Team Responsibility Sheet}
+\label{app:team}
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Team~13 member responsibilities, subsystem ownership, and Milestone~1 contributions.}
+  \label{tab:team}
+  \begin{tabularx}{\textwidth}{@{}l l X@{}}
+    \toprule
+    \textbf{ID} & \textbf{Member Name} & \textbf{Subsystem Ownership \& Implementation Tasks} \\
+    \midrule
+    \texttt{2200967} & Rana Abdelaziz Ahmed Mohamed & \textbf{Planning \& Mission FSM:} 9-state \texttt{MissionFSM}, speed-adaptive \texttt{d\_trigger}, \texttt{PassLock}, \texttt{TrajectoryGeneratorBase} quintic/cubic splines, and \texttt{behavior\_planner\_node}. \\
+    \texttt{2200390} & Kevin Samy Nabil & \textbf{State Estimation:} \texttt{sensor\_covariance\_node} C++17 core, \texttt{robot\_localization} \texttt{ekf\_rl} tuning, and \texttt{wheel\_only} RK2 benchmark. \\
+    \texttt{2200412} & Mostafa Abdelhamed Ali & \textbf{Motion Control:} C++17 \texttt{motion\_controller\_node}, \texttt{TrackerBase}, \texttt{PIDTracker} (with curvature feedforward), \texttt{PurePursuitTracker}, and \texttt{VelocitySmoother}. \\
+    \texttt{2200414} & John Sameh Grgs Daod & \textbf{Motion Control:} C++17 \texttt{motion\_controller\_node}, \texttt{TrackerBase}, \texttt{PIDTracker}, \texttt{PurePursuitTracker}, \texttt{VelocitySmoother}, and control L1/L3 tuning. \\
+    \texttt{2200768} & Momen Ahmed Othman Sayed-Ahmed & \textbf{Testing \& Evaluation:} SAT \texttt{sim\_evaluator\_node}, PyQt5 Arcade HUD, \texttt{optimus\_eval} MCAP benchmarks, RViz2/PlotJuggler layouts, and L1/L3 verification. \\
+    \texttt{2200315} & Sara Shaker Ali Mohamed Shaker & \textbf{Perception:} \texttt{ThresholdCentroidDetector} lane detection, \texttt{DepthRoiDetector} depth obstacle detection, and \texttt{LocalWorldModel} (Option~B). \\
+    \texttt{2200163} & Reem Mohamed Abou Elmagd Hussein & \textbf{Perception:} \texttt{ThresholdCentroidDetector} lane detection, \texttt{DepthRoiDetector} depth obstacle detection, \texttt{LocalWorldModel} (Option~B), and perception verification. \\
+    \texttt{2201377} & Mohammed Hany Mohammed Meshrif & \textbf{ROS~2 Architecture \& Bringup:} System architecture, frozen \texttt{optimus\_interfaces}, parameterized URDF/Xacro \& Gazebo simulation setup, \texttt{sim\_bringup.launch.py}, \texttt{supervisor\_node}, and \texttt{dev\_mode} harness. \\
+    \bottomrule
+  \end{tabularx}
+  \vspace{0.35em}
+  \begin{minipage}{\textwidth}
+    \footnotesize\textit{Note: Documentation and technical reporting were shared collaboratively across all eight team members. Physical hardware integration has not yet begun and is scheduled for Milestone~2.}
+  \end{minipage}
+\end{table}
+
+\end{document}
