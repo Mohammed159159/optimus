@@ -70,7 +70,12 @@ source /opt/ros/humble/setup.bash
    ./scripts/run_l3_planning.sh --task 2 --verify --headless  # CI
    ```
    Ctrl-C stops it cleanly; the same command re-runs it.
-5. **Control a run interactively** (`[s]` Start, `[x]` Stop, `[r]` Reset/Next Run, `[q]` Quit):
+
+   Control L3 is also a single command (see [`src/optimus_control/README.md`](src/optimus_control/README.md) for controller selection and live `ros2 param set` tuning):
+   ```bash
+   ./scripts/run_l3_control.sh --task 2 --controller pure_pursuit  # or --controller pid
+   ```
+5. **Control a run interactively** (`[s]` Start, `[x]` Stop, `[r]` Reset/Next Run, `[p]` Params, `[q]` Quit):
    ```bash
    ./scripts/run.sh
    ```
@@ -100,7 +105,7 @@ See the full verification ladder in [`simulation_and_workspace.md`](docs/design/
   - `optimus_estimation` (`robot_localization` EKF config & launch)
   - `optimus_perception` (lane/obstacle detection + `world_model_node` skeletons)
   - `optimus_planning` (9-state `MissionFSM` + trajectory generator skeletons)
-  - `optimus_control` (C++17 `motion_controller_node`, `TrackerBase`, `VelocitySmoother`)
+  - [`optimus_control`](src/optimus_control/README.md) (C++17 `motion_controller_node`, `TrackerBase`, `PIDTracker`, `PurePursuitTracker`, `VelocitySmoother`)
   - `optimus_bringup` (top-level `sim_bringup.launch.py` & `safe`/`fast`/`turbo` presets)
 - **`scripts/`** — Host setup (`setup_humble_env.sh`), mission console (`run.sh`), MCAP bag tools (`record_bag.sh`, `replay_bag.sh`).
 - **`docs/`** — Course specification PDF, [`progress/README.md`](docs/progress/README.md), [`agentic_toolkit.md`](docs/agentic_toolkit.md), and [`design/v2/`](docs/design/v2/README.md).

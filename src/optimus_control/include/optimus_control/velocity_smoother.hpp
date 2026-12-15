@@ -21,20 +21,19 @@
 #ifndef OPTIMUS_CONTROL__VELOCITY_SMOOTHER_HPP_
 #define OPTIMUS_CONTROL__VELOCITY_SMOOTHER_HPP_
 
+#include <algorithm>
+#include <cmath>
+
 #include "optimus_control/tracker_base.hpp"
 
 namespace optimus_control
 {
 
-/// Pure-C++ velocity/acceleration limiter skeleton (zero rclcpp imports).
+/// Pure-C++ velocity and acceleration limiter (zero rclcpp imports).
 ///
-/// TODO(control — docs/design/v2/implementation_notes.md §2.4):
-/// 1. Saturate (v, omega) to +/- limits.v_max and +/- limits.omega_max.
-/// 2. Ramp velocity changes using limits.a_max * dt and limits.alpha_max * dt.
-/// 3. CRITICAL PRE-DEADBAND FEEDBACK RULE:
-///    Always store the PRE-deadband ramped (v, omega) in `last_cmd_` for the next tick,
-///    and apply `limits.v_deadband` clamping ONLY to the returned output. Feeding back
-///    a zeroed post-deadband value erases ramp increments and leaves the robot stuck at 0.
+/// Enforces magnitude limits (v_max, omega_max), discrete Euler acceleration ramps
+/// (a_max * dt, alpha_max * dt), and output deadband clamping while strictly storing
+/// the PRE-deadband ramped state in `last_cmd_` so ramps never stall at zero.
 class VelocitySmoother
 {
 public:
@@ -43,15 +42,41 @@ public:
     double dt,
     const ControlLimits & limits)
   {
-    (void)dt;
-    (void)limits;
-    last_cmd_ = desired;
-    return ControlCommand{0.0, 0.0};
+    if (dt <= 0.0) {
+      return ControlCommand{0.0, 0.0};
+    }
+
+    const double v_max = std::max(0.0, limits.v_max);
+    const double omega_max = std::max(0.0, limits.omega_max);
+    const double v_target = std::clamp(desired.v, -v_max, v_max);
+    const double omega_target = std::clamp(desired.omega, -omega_max, omega_max);
+
+    const double dv_max = std::max(0.0, limits.a_max) * dt;
+    const double domega_max = std::max(0.0, limits.alpha_max) * dt;
+
+    ControlCommand ramped;
+    ramped.v = std::clamp(v_target, last_cmd_.v - dv_max, last_cmd_.v + dv_max);
+    ramped.omega = std::clamp(
+      omega_target, last_cmd_.omega - domega_max, last_cmd_.omega + domega_max);
+
+    // Store pre-deadband state so ramp increments accumulate past v_deadband.
+    last_cmd_ = ramped;
+
+    ControlCommand out = ramped;
+    if (limits.v_deadband > 0.0 && std::abs(out.v) < limits.v_deadband) {
+      out.v = 0.0;
+    }
+    return out;
   }
 
   void reset()
   {
     last_cmd_ = ControlCommand{0.0, 0.0};
+  }
+
+  const ControlCommand & lastCommand() const
+  {
+    return last_cmd_;
   }
 
 private:

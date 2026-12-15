@@ -103,7 +103,10 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(
             os.path.join(ros_gz_sim_pkg, 'launch', 'gz_sim.launch.py')
         ),
-        launch_arguments={'gz_args': gz_args}.items(),
+        launch_arguments={
+            'gz_args': gz_args,
+            'on_exit_shutdown': 'true',
+        }.items(),
     )
 
     spawn_robot_node = Node(
