@@ -18,11 +18,11 @@ Split the `colcon` workspace (`src/`) into **9 thin, role-aligned packages** so 
 | `optimus_perception` | `ament_python` | Python | `lane_detector_node`, `obstacle_detector_node`, and **`world_model_node`** (PDF §5.3 environment representation) | YAML params (`lane_algo`, `obstacle_algo`) |
 | `optimus_planning` | `ament_python` | Python | `behavior_planner_node` (9-state Task 1/2 FSM + swappable trajectory generators) | YAML params (`planner_algo`, `task_mode`) |
 | `optimus_control` | `ament_cmake` | C++17 | `motion_controller_node` (`TrackerBase` → PID, Stanley, Pure Pursuit, LTV-MPC) + accel limiter | YAML param (`controller_type`) |
-| `optimus_bringup` | `ament_python` *(or `ament_cmake`)* | Python / YAML | Top-level launch files (`dev_mode` isolation), `twist_mux` config, speed profiles (`safe/fast/turbo`), default RViz2 layouts | Single entry point |
+| `optimus_bringup` | `ament_python` | Python / YAML | Top-level launch files (`dev_mode` isolation, `rviz:=false`, `profile:=safe\|fast\|turbo`), `supervisor_node` (`/optimus/reset_run` + sim E-stop), `twist_mux` config, speed profiles (`safe/fast/turbo`) | Single entry point |
 
 **Top-level repository folders (outside `src/`):**
 - `docs/design/v2/` — Authoritative design specification (including [`parallel_workflow.md`](./parallel_workflow.md); v1 archived under `docs/design/v1/`).
-- `scripts/` — `setup_humble_env.sh` (reproducible apt/`rosdep` install), `run.sh` (interactive `[s]`/`[x]`/`[r]`/`[q]` mission console + between-run reset), `record_bag.sh`, and `replay_bag.sh`.
+- `scripts/` — `setup_humble_env.sh` (reproducible apt/`rosdep` install), `run.sh` (interactive `[s]`/`[x]`/`[r]`/`[p]`/`[t]`/`[v]`/`[q]` mission, profile, task, and RViz console for sim & hardware), `rviz.sh` (layout picker from `optimus_eval/rviz/` with automatic sim/wall-time detection), `record_bag.sh`, and `replay_bag.sh`.
 - `matlab/` *(deferred)* — Optional MATLAB/Simulink bonus models & comparison scripts (§5.7).
 - `src/optimus_hardware/` *(deferred to Milestone 2)* — Physical robot driver, udev rules, and MCU serial/micro-ROS bridge.
 
@@ -160,7 +160,7 @@ Isolate lightweight control/clock topics in `ros_gz_bridge` (`parameter_bridge`)
 ### 4.4 Live Arcade Scoreboard HUD (Option 1 — `sim_hud_node` in `optimus_eval`)
 `sim.launch.py` launches `sim_hud_node` from `optimus_eval` (PyQt5 always-on-top scoreboard built on `hud_base.py`, active when `enable_hud:=true` and `headless:=false`):
 - **Live HUD telemetry:** Displays task mode, `READY / RACING / FINISHED` status pill, elapsed race clock (`/eval/elapsed_time`), session clean Personal Best (`BEST`), outer tape touches + penalty, Task 2 center-tape crosses, obstacle collision warnings, and live tape/obstacle clearances.
-- **1-Click `RESET RUN`:** Calls `/eval/reset` (`std_srvs/srv/Trigger`) and invokes `/world/task<task>_world/set_pose` (`ignition.msgs.Pose`) asynchronously to teleport `optimus` back to the start pose without blocking Qt.
+- **1-Click `RESET RUN`:** Calls the shared `/optimus/reset_run` (`std_srvs/srv/Trigger`) service on `supervisor_node` so Gazebo teleport, `/set_pose` (EKF), `/world_model/reset`, `/eval/reset`, and `/mission/reset` all execute in strict order (falling back to local Gazebo `set_pose` + `/eval/reset` only if launched standalone without `supervisor_node`).
 - **Future In-HUD Mission Control & Hardware Split:** Later on, direct mission-control buttons (`Start`, `Stop`, `Reset`, `safe/fast/turbo` profile switching calling `/mission/*`) can be added directly into `sim_hud_node`. Milestone 2 physical hardware uses **`hw_hud_node` + `hw_evaluator_node`** inside `optimus_eval` (see [`hardware_and_deferred.md`](./hardware_and_deferred.md#16-milestone-2-hardware-hud-hw_hud_node--hw_evaluator_node-in-optimus_eval)) because `/ground_truth/odom` and Gazebo `set_pose` do not exist on the physical vehicle.
 - **Alternative HUD Options (Documented for Future Upgrades):**
   - **Option 2 — Native Ignition Gazebo GUI6 Plugin (C++ / Qt5 QML):** Dock a custom `ignition::gui::Plugin` natively inside Gazebo's QML viewport via `--gui-config`, consuming bridged `ignition.msgs.StringMsg` telemetry and calling `set_pose` directly (ideal for single-window §9.3 video capture; requires `libignition-gui6-dev`).
@@ -189,12 +189,16 @@ ros2 launch optimus_bringup sim_bringup.launch.py \
   dev_mode:=disabled \              # disabled (default) | control_only | planning_only | perception_sim | perception_bag
   task:=2 \
   profile:=safe \                   # safe | fast | turbo
+  rviz:=false \                     # true launches RViz2 (default layout: optimus_eval/rviz/e2e_debug.rviz)
+  rviz_config:=e2e_debug.rviz \     # optional filename in optimus_eval/rviz/ or absolute .rviz path
   estimator:=ekf_rl \               # ekf_rl | wheel_only | custom_ekf
   lane_algo:=ipm_sliding_window \   # threshold_centroid | ipm_sliding_window
   obstacle_algo:=depth_roi \        # depth_roi | virtual_scan
   planner_algo:=quintic_spline \    # step_offset | cubic_spline | quintic_spline
   controller:=pure_pursuit         # pid | stanley | pure_pursuit | mpc
 ```
+- `sim_bringup.launch.py` also launches `supervisor_node` (`sim_mode:=true`), which serves `/optimus/reset_run` and manages `/safety/estop_active` (`false` by default in sim, `true` on `STATE_STOPPED`/`STATE_ERROR`, `false` on `STATE_READY`/running/reset) so `twist_mux` stays unlocked in `dev_mode:=disabled`.
+- To open additional RViz2 windows on demand without restarting the stack, run `./scripts/rviz.sh` (interactive layout picker over `optimus_eval/rviz/*.rviz` with automatic `use_sim_time` detection for simulation vs. hardware).
 - Pass `use_sim_time: true` globally to **every** node in simulation (`robot_state_publisher`, `ekf_node`, `twist_mux`, `rviz2`, and all `optimus_*` nodes).
 - Set `ROS_LOCALHOST_ONLY=1` (or unique `ROS_DOMAIN_ID`) during Milestone 1 lab simulation so teammates on university Wi-Fi do not cross-subscribe.
 
