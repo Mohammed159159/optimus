@@ -13,6 +13,27 @@ obstacle_detector_node:
 
 world_model_node:
   ros__parameters:
-    num_lanes: 1
+    num_lanes: 1                      # overridden by perception.launch.py (task)
     lane_width: 0.40
     publish_rate_hz: 20.0
+    odom_frame: "odom"
+    base_frame: "base_footprint"
+    pose_history_s: 3.0               # odometry history used to find the pose at a camera stamp
+    max_pending_s: 0.5                # a message may wait this long for newer odometry
+    track_length_m: 10.0              # RViz finish line
+    lane_lookahead_m: 0.60            # row of LaneState.tape_offsets_y (threshold_centroid)
+    # vision-anchored track frame
+    min_lane_confidence: 0.5
+    heading_alpha: 0.05
+    offset_alpha: 0.20
+    max_heading_jump_rad: 0.26        # 15 deg
+    lane_ambiguity_tol: 0.30
+    # obstacle tracking
+    assoc_gate_m: 0.40
+    obstacle_alpha: 0.40
+    min_confirm_frames: 3
+    max_unconfirmed_misses: 2
+    retention_behind_m: 0.60          # > planner pass_clearance_margin_m (0.35)
+    stale_timeout_s: 2.0
+    lane_overlap_min_m: 0.03
+    blocked_lookahead_m: 3.5

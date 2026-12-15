@@ -18,17 +18,38 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 
-"""Thin ROS 2 wrapper node for the Option B structured local world model."""
+"""
+Thin ROS 2 wrapper node for the Option B structured local world model.
 
+Timestamp matching: every LaneState / ObstacleArray is fused with the robot pose AT ITS
+CAMERA STAMP (never the latest pose).  The pose comes from a short history of
+/odometry/filtered, which carries exactly the pose that ekf_node broadcasts as the
+odom -> base_footprint transform, interpolated at the stamp.  A message newer than the
+latest odometry waits in a small queue until odometry catches up.  This avoids blocking
+tf2 lookups, which starve rclpy's TF listener thread at camera rate.
+"""
+
+import bisect
+from collections import deque
+import math
+
+from builtin_interfaces.msg import Duration as DurationMsg
+from geometry_msgs.msg import Point
 from nav_msgs.msg import Odometry
-from optimus_interfaces.msg import EnvironmentState, LaneState, ObstacleArray
-from optimus_perception.core.local_world_model import LocalWorldModel
+from optimus_interfaces.msg import EnvironmentState, LaneState, Obstacle, ObstacleArray
+from optimus_perception.core.lane_detector_base import LaneResult
+from optimus_perception.core.local_world_model import LocalWorldModel, WorldModelConfig
+from optimus_perception.core.obstacle_detector_base import DetectedObstacle
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.time import Time
 from std_srvs.srv import Trigger
-import tf2_ros
-from visualization_msgs.msg import MarkerArray
+from visualization_msgs.msg import Marker, MarkerArray
+
+
+def _yaw(q) -> float:
+    return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
 
 class WorldModelNode(Node):
@@ -41,15 +62,37 @@ class WorldModelNode(Node):
         self.declare_parameter('num_lanes', 1)
         self.declare_parameter('lane_width', 0.40)
         self.declare_parameter('publish_rate_hz', 20.0)
+        self.declare_parameter('odom_frame', 'odom')
+        self.declare_parameter('base_frame', 'base_footprint')
+        self.declare_parameter('pose_history_s', 3.0)
+        self.declare_parameter('max_pending_s', 0.5)
+        self.declare_parameter('track_length_m', 10.0)
+        self.declare_parameter('lane_lookahead_m', 0.60)
+        defaults = WorldModelConfig()
+        for name in WorldModelConfig.__dataclass_fields__:
+            self.declare_parameter(name, getattr(defaults, name))
 
         num_lanes = int(self.get_parameter('num_lanes').value)
         lane_width = float(self.get_parameter('lane_width').value)
         rate_hz = float(self.get_parameter('publish_rate_hz').value)
+        self._odom_frame = str(self.get_parameter('odom_frame').value)
+        self._base_frame = str(self.get_parameter('base_frame').value)
+        self._history_s = float(self.get_parameter('pose_history_s').value)
+        self._max_pending_s = float(self.get_parameter('max_pending_s').value)
+        self._track_length = float(self.get_parameter('track_length_m').value)
+        cfg = WorldModelConfig(**{
+            name: type(getattr(defaults, name))(self.get_parameter(name).value)
+            for name in WorldModelConfig.__dataclass_fields__
+        })
 
-        self._core = LocalWorldModel(num_lanes=num_lanes, lane_width=lane_width)
+        self._core = LocalWorldModel(
+            num_lanes=num_lanes, lane_width=lane_width, config=cfg,
+            lookahead_m=float(self.get_parameter('lane_lookahead_m').value))
         self._latest_odom = None
-        self._tf_buffer = tf2_ros.Buffer()
-        self._tf_listener = tf2_ros.TransformListener(self._tf_buffer, self)
+        self._pose_t = []                 # odometry stamps [s], ascending
+        self._pose_v = []                 # matching (x, y, yaw) in odom
+        self._pending = deque()           # (stamp_s, kind, msg) waiting for newer odometry
+        self._dropped = 0
 
         env_qos = QoSProfile(
             reliability=ReliabilityPolicy.RELIABLE,
@@ -78,33 +121,115 @@ class WorldModelNode(Node):
         self._timer = self.create_timer(1.0 / rate_hz, self._publish_loop)
 
         self.get_logger().info(
-            f'world_model_node skeleton ready (num_lanes={num_lanes}, lane_width={lane_width})'
+            f'world_model_node ready (num_lanes={num_lanes}, lane_width={lane_width})'
         )
 
+    # ------------------------------------------------------------------ inputs
+    def _pose_at(self, stamp_s: float):
+        """
+        Pose (x, y, yaw) of base_footprint in odom AT stamp_s, or None if not covered.
+
+        Linear interpolation between the two odometry samples around the stamp.
+        """
+        ts = self._pose_t
+        if not ts or stamp_s > ts[-1] or stamp_s < ts[0]:
+            return None
+        i = bisect.bisect_left(ts, stamp_s)
+        if ts[i] == stamp_s or i == 0:
+            return self._pose_v[i]
+        t0, t1 = ts[i - 1], ts[i]
+        (x0, y0, a0), (x1, y1, a1) = self._pose_v[i - 1], self._pose_v[i]
+        f = (stamp_s - t0) / (t1 - t0)
+        da = math.atan2(math.sin(a1 - a0), math.cos(a1 - a0))
+        return x0 + f * (x1 - x0), y0 + f * (y1 - y0), a0 + f * da
+
     def _odom_cb(self, msg: Odometry) -> None:
-        """Update longitudinal track progress from EKF odometry."""
+        """Store the EKF pose history, update progress_s, then release waiting messages."""
         self._latest_odom = msg
         p = msg.pose.pose.position
-        self._core.update_odom(p.x, p.y, 0.0)
+        pose = (p.x, p.y, _yaw(msg.pose.pose.orientation))
+        t = Time.from_msg(msg.header.stamp).nanoseconds * 1e-9
+        if self._pose_t and t <= self._pose_t[-1]:
+            if t < self._pose_t[-1] - 1.0:            # sim clock reset: start over
+                self._pose_t.clear()
+                self._pose_v.clear()
+                self._pending.clear()
+            else:
+                return
+        self._pose_t.append(t)
+        self._pose_v.append(pose)
+        while self._pose_t and self._pose_t[0] < t - self._history_s:
+            self._pose_t.pop(0)
+            self._pose_v.pop(0)
+        self._core.update_odom(*pose)
+        self._process_pending()
 
     def _lane_cb(self, msg: LaneState) -> None:
-        """Update vision-anchored track frame using timestamp-matched TF."""
-        # TODO(world_model): Lookup odom -> base_footprint at msg.header.stamp (never Time(0))
-        # using self._tf_buffer.lookup_transform(), then call self._core.update_lane(...).
-        _ = msg
+        """Queue a LaneState for fusion with the pose at its camera stamp."""
+        self._enqueue('lane', msg)
 
     def _obs_cb(self, msg: ObstacleArray) -> None:
-        """Transform base_footprint obstacles into odom and update persistent tracks."""
-        # TODO(world_model): Lookup odom -> base_footprint at msg.header.stamp, convert
-        # Obstacle[] to DetectedObstacle[], and call self._core.update_obstacles(...).
-        _ = msg
+        """Queue an ObstacleArray for fusion with the pose at its camera stamp."""
+        self._enqueue('obs', msg)
 
+    def _enqueue(self, kind: str, msg) -> None:
+        self._pending.append((Time.from_msg(msg.header.stamp).nanoseconds * 1e-9, kind, msg))
+        self._process_pending()
+
+    def _process_pending(self) -> None:
+        """Fuse every queued message whose stamp is covered by the odometry history."""
+        latest = self._pose_t[-1] if self._pose_t else None
+        keep = deque()
+        while self._pending:
+            stamp_s, kind, msg = self._pending.popleft()
+            pose = self._pose_at(stamp_s)
+            if pose is None and latest is not None and stamp_s > latest and \
+                    stamp_s - latest <= self._max_pending_s:
+                keep.append((stamp_s, kind, msg))           # odometry not there yet: wait
+                continue
+            if pose is None:
+                self._dropped += 1
+                self.get_logger().warn(
+                    f'no odometry covering stamp {stamp_s:.3f} s ({kind}); '
+                    f'dropped {self._dropped} so far', throttle_duration_sec=2.0)
+            if kind == 'lane':
+                self._fuse_lane(msg, pose)
+            elif pose is not None:
+                self._fuse_obstacles(msg, pose, stamp_s)
+        self._pending = keep
+
+    def _fuse_lane(self, msg: LaneState, pose) -> None:
+        lane = LaneResult(
+            lateral_error=msg.lateral_error,
+            heading_error=msg.heading_error,
+            lane_width=msg.lane_width,
+            confidence=msg.confidence,
+            left_detected=msg.left_detected,
+            right_detected=msg.right_detected,
+            tape_offsets_y=list(msg.tape_offsets_y),
+        )
+        if pose is None:
+            self._core.update_lane_status(lane)     # tape counters never need a pose
+        else:
+            self._core.update_lane(lane, pose)
+
+    def _fuse_obstacles(self, msg: ObstacleArray, pose, stamp_s: float) -> None:
+        dets = [
+            DetectedObstacle(
+                x_front=o.x_front, y_center=o.y_center, width=o.width, length=o.length,
+                height=o.height, min_distance=o.min_distance, confidence=o.confidence)
+            for o in msg.obstacles
+        ]
+        self._core.update_obstacles(dets, pose, stamp_s)
+
+    # ------------------------------------------------------------------ outputs
     def _publish_loop(self) -> None:
         """Publish /environment/state and /environment/markers at fixed rate."""
         snap = self._core.snapshot
+        now = self.get_clock().now().to_msg()
         env_msg = EnvironmentState()
-        env_msg.header.stamp = self.get_clock().now().to_msg()
-        env_msg.header.frame_id = 'odom'
+        env_msg.header.stamp = now
+        env_msg.header.frame_id = self._odom_frame
         env_msg.track_y_offset = snap.track_y_offset
         env_msg.track_heading = snap.track_heading
         env_msg.progress_s = snap.progress_s
@@ -116,11 +241,82 @@ class WorldModelNode(Node):
         env_msg.tape_lost_frames = snap.tape_lost_frames
         env_msg.right_lane_blocked = snap.right_lane_blocked
         env_msg.left_lane_blocked = snap.left_lane_blocked
+        for t in snap.tracked_obstacles:
+            o = Obstacle()
+            o.id = t.id
+            o.x_front = float(t.x_front)          # track s (same axis as progress_s)
+            o.y_center = float(t.y_center)        # track d (from right-lane centerline)
+            o.width = float(t.width)
+            o.length = float(t.length)
+            o.height = float(t.height)
+            o.min_distance = float(t.min_distance)
+            o.confidence = float(t.confidence)
+            o.lane_id = int(t.lane_id)
+            o.confirmed = bool(t.confirmed)
+            env_msg.tracked_obstacles.append(o)
         self._env_pub.publish(env_msg)
 
-        # TODO(world_model): Populate MarkerArray (tape LINE_STRIPs, free/blocked lane strips,
-        # confirmed obstacle CUBEs + keep-out wireframes, finish line) on /environment/markers.
-        self._markers_pub.publish(MarkerArray())
+        if self._markers_pub.get_subscription_count() > 0:
+            self._markers_pub.publish(self._markers(snap, now))
+
+    def _marker(self, ns, mid, mtype, stamp, rgba):
+        m = Marker()
+        m.header.frame_id = self._odom_frame
+        m.header.stamp = stamp
+        m.ns, m.id, m.type, m.action = ns, mid, mtype, Marker.ADD
+        m.pose.orientation.w = 1.0
+        m.color.r, m.color.g, m.color.b, m.color.a = rgba
+        m.lifetime = DurationMsg(sec=0, nanosec=300_000_000)
+        return m
+
+    def _markers(self, snap, stamp) -> MarkerArray:
+        """Tape lines, free/blocked lane strips, obstacle boxes, finish line (all in odom)."""
+        core, W, L = self._core, snap.lane_width, self._track_length
+        arr = MarkerArray()
+
+        def pt(s, d, z=0.0):
+            x, y = core.to_odom(s, d)
+            return Point(x=x, y=y, z=z)
+
+        # tapes: right lane edges at d = -W/2, +W/2 (+ 3W/2 for Task 2)
+        for i in range(snap.num_lanes + 1):
+            m = self._marker('tapes', i, Marker.LINE_STRIP, stamp, (0.05, 0.05, 0.05, 1.0))
+            m.scale.x = 0.02
+            d = -W / 2.0 + i * W
+            m.points = [pt(0.0, d, 0.002), pt(L, d, 0.002)]
+            arr.markers.append(m)
+        # lane strips 1.5 m ahead: green free / red blocked
+        for i, blocked in enumerate([snap.right_lane_blocked, snap.left_lane_blocked]
+                                    [:snap.num_lanes]):
+            m = self._marker('lanes', i, Marker.LINE_STRIP, stamp,
+                             (0.9, 0.1, 0.1, 0.5) if blocked else (0.1, 0.8, 0.1, 0.5))
+            m.scale.x = W * 0.8
+            s0 = snap.progress_s
+            m.points = [pt(s0, i * W, 0.001), pt(min(L, s0 + 1.5), i * W, 0.001)]
+            arr.markers.append(m)
+        # finish line
+        m = self._marker('finish', 0, Marker.LINE_STRIP, stamp, (1.0, 1.0, 1.0, 1.0))
+        m.scale.x = 0.03
+        m.points = [pt(L, -W / 2.0, 0.003), pt(L, -W / 2.0 + snap.num_lanes * W, 0.003)]
+        arr.markers.append(m)
+        # tracked obstacles: solid box (confirmed red / tentative yellow) + label
+        for t in snap.tracked_obstacles:
+            col = (0.9, 0.1, 0.1, 0.7) if t.confirmed else (1.0, 0.8, 0.0, 0.4)
+            b = self._marker('obstacles', t.id, Marker.CUBE, stamp, col)
+            c = pt(t.x_front + t.length / 2.0, t.y_center, t.height / 2.0)
+            b.pose.position = c
+            h = snap.track_heading
+            b.pose.orientation.z, b.pose.orientation.w = math.sin(h / 2), math.cos(h / 2)
+            b.scale.x, b.scale.y, b.scale.z = t.length, max(t.width, 0.01), max(t.height, 0.01)
+            arr.markers.append(b)
+            txt = self._marker('obstacle_labels', t.id, Marker.TEXT_VIEW_FACING, stamp,
+                               (1.0, 1.0, 1.0, 1.0))
+            txt.pose.position = pt(t.x_front, t.y_center, t.height + 0.12)
+            txt.scale.z = 0.12
+            lane = {0: '?', 1: 'R', 2: 'L', 3: 'R+L'}[t.lane_id]
+            txt.text = f'#{t.id} s={t.x_front:.2f} {lane} {"OK" if t.confirmed else t.hits}'
+            arr.markers.append(txt)
+        return arr
 
     def _reset_cb(
         self, _request: Trigger.Request, response: Trigger.Response
@@ -128,11 +324,12 @@ class WorldModelNode(Node):
         """Snapshot run-local origin and clear tracked obstacles/counters."""
         if self._latest_odom is not None:
             p = self._latest_odom.pose.pose.position
-            self._core.reset(p.x, p.y, 0.0)
+            self._core.reset(p.x, p.y, _yaw(self._latest_odom.pose.pose.orientation))
         else:
             self._core.reset()
         response.success = True
         response.message = 'World model reset'
+        self.get_logger().info('world model reset (run-local origin snapshotted)')
         return response
 
 
@@ -146,7 +343,8 @@ def main(args=None) -> None:
         pass
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == '__main__':
