@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<root>
+ <tabbed_widget parent="main_window" name="Main Window">
+  <Tab tab_name="Planning Debug" containers="1">
+   <Container>
+    <DockSplitter orientation="-" count="3" sizes="0.33;0.33;0.34">
+     <DockArea name="FSM State &amp; Trajectory Mode">
+      <plot mode="TimeSeries">
+       <curve name="/mission/status/state" color="#1f77b4"/>
+       <curve name="/planning/trajectory/mode" color="#d62728"/>
+      </plot>
+     </DockArea>
+     <DockArea name="Progress [m] &amp; Target Speed [m/s]">
+      <plot mode="TimeSeries">
+       <curve name="/mission/status/progress_s" color="#2ca02c"/>
+       <curve name="/planning/trajectory/target_speed" color="#ff7f0e"/>
+      </plot>
+     </DockArea>
+     <DockArea name="Curvature [1/m] &amp; Min Corridor Margin [m]">
+      <plot mode="TimeSeries">
+       <curve name="/eval/planning_peak_curvature/data" color="#9467bd"/>
+       <curve name="/eval/planning_min_corridor_margin/data" color="#17becf"/>
+      </plot>
+     </DockArea>
+    </DockSplitter>
+   </Container>
+  </Tab>
+ </tabbed_widget>
+</root>

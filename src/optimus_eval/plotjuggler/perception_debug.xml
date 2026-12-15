@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<root>
+ <tabbed_widget parent="main_window" name="Main Window">
+  <Tab tab_name="Perception Debug" containers="1">
+   <Container>
+    <DockSplitter orientation="-" count="3" sizes="0.34;0.33;0.33">
+     <DockArea name="Lane Lateral Error [m]">
+      <plot mode="TimeSeries">
+       <curve name="/perception/lane_state/lateral_error" color="#1f77b4"/>
+       <curve name="/eval/perception_lane_err_y/data" color="#d62728"/>
+      </plot>
+     </DockArea>
+     <DockArea name="Lane Heading Error [rad]">
+      <plot mode="TimeSeries">
+       <curve name="/perception/lane_state/heading_error" color="#2ca02c"/>
+       <curve name="/eval/perception_lane_err_psi/data" color="#ff7f0e"/>
+      </plot>
+     </DockArea>
+     <DockArea name="Lane Confidence &amp; Lost Frames">
+      <plot mode="TimeSeries">
+       <curve name="/perception/lane_state/confidence" color="#9467bd"/>
+       <curve name="/environment/state/tape_lost_frames" color="#8c564b"/>
+      </plot>
+     </DockArea>
+    </DockSplitter>
+   </Container>
+  </Tab>
+ </tabbed_widget>
+</root>

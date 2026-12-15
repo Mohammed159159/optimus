@@ -7,12 +7,14 @@
   <maintainer email="team@example.com">Optimus Team</maintainer>
   <license>MIT</license>
 
+  <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>nav_msgs</exec_depend>
   <exec_depend>optimus_interfaces</exec_depend>
   <exec_depend>python3-pyqt5</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>std_msgs</exec_depend>
   <exec_depend>std_srvs</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>
