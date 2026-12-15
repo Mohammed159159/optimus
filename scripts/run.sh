@@ -134,13 +134,22 @@ do_profile() {
 
 teardown_stack() {
   call_trigger /mission/stop
-  pkill -INT -f "ros2 launch optimus_bringup" >/dev/null 2>&1 || true
-  pkill -INT -f "ign gazebo|gz sim" >/dev/null 2>&1 || true
-  for _ in 1 2 3 4 5; do
-    pgrep -f "ros2 launch optimus_bringup|ign gazebo|gz sim" >/dev/null 2>&1 || break
-    sleep 1
-  done
-  pkill -KILL -f "ign gazebo|gz sim" >/dev/null 2>&1 || true
+  local pids=()
+  mapfile -t pids < <(pgrep -f '[r]os2 launch optimus_bringup|[i]gn gazebo|[g]z sim' || true)
+  if ((${#pids[@]})); then
+    kill -INT "${pids[@]}" 2>/dev/null || true
+    for _ in 1 2 3 4 5; do
+      local alive=0 p
+      for p in "${pids[@]}"; do
+        if kill -0 "${p}" 2>/dev/null; then
+          alive=1
+        fi
+      done
+      (( alive == 0 )) && break
+      sleep 1
+    done
+    kill -KILL "${pids[@]}" 2>/dev/null || true
+  fi
   rm -f /dev/shm/fastrtps_* /dev/shm/sem.fastrtps_* 2>/dev/null || true
 }
 
@@ -160,7 +169,7 @@ do_switch_task() {
 
   # Preserve extra launch arguments (e.g., rviz:=true, headless:=true, dev_mode:=...) if running
   local prev_cmdline extra_args=()
-  prev_cmdline="$(pgrep -af "ros2 launch optimus_bringup" | head -n 1 || true)"
+  prev_cmdline="$({ pgrep -af '[r]os2 launch optimus_bringup' || true; } | head -n 1)"
   if [[ -n "${prev_cmdline}" ]]; then
     if grep -q "hw_bringup.launch.py" <<< "${prev_cmdline}"; then
       launch_file="hw_bringup.launch.py"
@@ -187,9 +196,15 @@ do_switch_task() {
     cmd+=("${extra_args[@]}")
   fi
 
-  setsid "${cmd[@]}" >"${log_file}" 2>&1 &
+  setsid "${cmd[@]}" >"${log_file}" 2>&1 </dev/null &
+  local new_pid=$!
+  sleep 1
+  if ! kill -0 "${new_pid}" 2>/dev/null; then
+    echo "[run.sh] ERROR: Failed to launch ${launch_file}; check ${log_file}"
+    return 1
+  fi
   TASK="${new_task}"
-  echo "[run.sh] Relaunched ${launch_file} (task:=${TASK}, profile:=${PROFILE})."
+  echo "[run.sh] Relaunched ${launch_file} (task:=${TASK}, profile:=${PROFILE}, pid=${new_pid})."
   echo "[run.sh] Logs: ${log_file}"
   echo "[run.sh] Waiting for /mission/status..."
   for _ in $(seq 1 20); do
