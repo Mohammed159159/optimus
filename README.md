@@ -8,6 +8,7 @@ ROS 2 Humble & Gazebo Fortress autonomous mobile robot stack for **MCT443s — D
 
 ## Where to Start
 
+- **[`docs/system.md`](docs/system.md)** — High-level end-to-end overview of the runtime pipeline, ROS 2 vs. core-logic decoupling, Gazebo simulation, `dev_mode` mock system, GitHub PR workflow, and `optimus_eval` benchmarking.
 - **[`docs/progress/README.md`](docs/progress/README.md)** — What is already built in Milestone 1 and what each sub-team implements next.
 - **[`docs/design/v2/README.md`](docs/design/v2/README.md)** — Authoritative architecture, frozen `optimus_interfaces` (`v0.2.0`), mission FSM, and simulation specs (`v1` archived under `docs/design/v1/`).
 - **[`docs/design/v2/parallel_workflow.md`](docs/design/v2/parallel_workflow.md)** — How **Control**, **Planning**, and **Perception** develop in parallel (`dev_mode`), run [L1/L3 tests](#test-levels), and add debug/visualization tools in `optimus_eval`.
@@ -97,18 +98,18 @@ See the full verification ladder in [`simulation_and_workspace.md`](docs/design/
 
 ## Repository at a Glance
 
-- **`src/`** — 9 `colcon` packages:
-  - `optimus_interfaces` (`v0.2.0` frozen `.msg` contracts)
-  - `optimus_description` (parameterized URDF/Xacro robot model)
-  - `optimus_simulation` (Task 1/2 Fortress worlds, `ros_gz` bridges, `twist_mux`, dev mocks)
-  - `optimus_eval` (shared `evaluator.py`, PyQt5 `sim_hud_node` / M2 `hw_hud_node`, `benchmarks/`, `rviz/`, `plotjuggler/`)
-  - `optimus_estimation` (`robot_localization` EKF config & launch)
-  - `optimus_perception` (lane/obstacle detection + `world_model_node` skeletons)
-  - `optimus_planning` (9-state `MissionFSM` + trajectory generator skeletons)
+- **`src/`** — 9 `colcon` packages (each with its own `README.md`):
+  - [`optimus_interfaces`](src/optimus_interfaces/README.md) (`v0.2.0` frozen `.msg` contracts)
+  - [`optimus_description`](src/optimus_description/README.md) (parameterized URDF/Xacro robot model)
+  - [`optimus_simulation`](src/optimus_simulation/README.md) (Task 1/2 Fortress worlds, `ros_gz` bridges, `twist_mux`, dev mocks)
+  - [`optimus_eval`](src/optimus_eval/README.md) (shared `evaluator.py`, PyQt5 `sim_hud_node` / M2 `hw_hud_node`, `benchmarks/`, `rviz/`, `plotjuggler/`)
+  - [`optimus_estimation`](src/optimus_estimation/README.md) (`robot_localization` EKF + `sensor_covariance_node` & `wheel_only` benchmark)
+  - [`optimus_perception`](src/optimus_perception/README.md) (lane/obstacle detection + `world_model_node`)
+  - [`optimus_planning`](src/optimus_planning/README.md) (9-state `MissionFSM` + trajectory generators)
   - [`optimus_control`](src/optimus_control/README.md) (C++17 `motion_controller_node`, `TrackerBase`, `PIDTracker`, `PurePursuitTracker`, `VelocitySmoother`)
-  - `optimus_bringup` (top-level `sim_bringup.launch.py` & `safe`/`fast`/`turbo` presets)
-- **`scripts/`** — Host setup (`setup_humble_env.sh`), mission console (`run.sh`), MCAP bag tools (`record_bag.sh`, `replay_bag.sh`).
-- **`docs/`** — Course specification PDF, [`progress/README.md`](docs/progress/README.md), [`agentic_toolkit.md`](docs/agentic_toolkit.md), and [`design/v2/`](docs/design/v2/README.md).
+  - [`optimus_bringup`](src/optimus_bringup/README.md) (`sim_bringup.launch.py`, `supervisor_node`, & `safe`/`fast`/`turbo` presets)
+- **[`scripts/`](scripts/README.md)** — Host setup (`setup_humble_env.sh`), mission console (`run.sh`), RViz2 launcher (`rviz.sh`), L3 verifiers (`run_l3_*.sh`), and MCAP bag tools (`record_bag.sh`, `replay_bag.sh`).
+- **`docs/`** — [`system.md`](docs/system.md), course specification PDF, [`progress/README.md`](docs/progress/README.md), [`agentic_toolkit.md`](docs/agentic_toolkit.md), and [`design/v2/`](docs/design/v2/README.md).
 
 ---
 
