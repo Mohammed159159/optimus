@@ -41,7 +41,6 @@ from optimus_eval.hud_base import (
     list_rviz_layouts,
     load_profile_parameters,
     make_divider,
-    switch_task_detached,
 )
 from PyQt5 import QtCore, QtGui, QtWidgets
 from rcl_interfaces.srv import SetParameters
@@ -371,16 +370,9 @@ class ArcadeHudWindow(QtWidgets.QWidget):
             prof_row.addWidget(btn)
         root.addLayout(prof_row)
 
-        # Task switch + RViz layout launcher
+        # RViz layout launcher
         util_row = QtWidgets.QHBoxLayout()
         util_row.setSpacing(6)
-        other_task = 2 if self._node.task == 1 else 1
-        self._task_btn = QtWidgets.QPushButton(f'TASK -> {other_task}')
-        self._task_btn.setObjectName('ActionBtn')
-        self._task_btn.setCursor(QtCore.Qt.PointingHandCursor)
-        self._task_btn.clicked.connect(self._on_switch_task_clicked)
-        util_row.addWidget(self._task_btn)
-
         self._rviz_combo = QtWidgets.QComboBox()
         self._rviz_combo.setObjectName('RvizCombo')
         for name, path in list_rviz_layouts():
@@ -421,11 +413,6 @@ class ArcadeHudWindow(QtWidgets.QWidget):
         for name, btn in self._profile_btns.items():
             btn.setChecked(name == profile)
         self._node.trigger_profile(profile)
-
-    def _on_switch_task_clicked(self) -> None:
-        """Restart bringup cleanly on the other competition task."""
-        new_task = 2 if self._node.task == 1 else 1
-        switch_task_detached(new_task, self._active_profile, sim_mode=True)
 
     def _on_rviz_clicked(self) -> None:
         """Open the selected RViz2 layout with use_sim_time:=true."""

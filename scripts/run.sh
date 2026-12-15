@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Interactive mission, profile, task, and RViz operator console for Optimus AMR.
+# Interactive mission, profile, and RViz operator console for Optimus AMR.
 # Works identically across Gazebo simulation and physical hardware by auto-detecting
 # the active mode (/clock / Gazebo) and task (/mission/status), delegating resets
 # to /optimus/reset_run (supervisor_node), and switching speed profiles live.
@@ -132,92 +132,6 @@ do_profile() {
   esac
 }
 
-teardown_stack() {
-  call_trigger /mission/stop
-  local pids=()
-  mapfile -t pids < <(pgrep -f '[r]os2 launch optimus_bringup|[i]gn gazebo|[g]z sim' || true)
-  if ((${#pids[@]})); then
-    kill -INT "${pids[@]}" 2>/dev/null || true
-    for _ in 1 2 3 4 5; do
-      local alive=0 p
-      for p in "${pids[@]}"; do
-        if kill -0 "${p}" 2>/dev/null; then
-          alive=1
-        fi
-      done
-      (( alive == 0 )) && break
-      sleep 1
-    done
-    kill -KILL "${pids[@]}" 2>/dev/null || true
-  fi
-  rm -f /dev/shm/fastrtps_* /dev/shm/sem.fastrtps_* 2>/dev/null || true
-}
-
-do_switch_task() {
-  refresh_state
-  local new_task="2"
-  if [[ "${TASK}" == "2" ]]; then
-    new_task="1"
-  fi
-  echo ""
-  echo "[run.sh] Switching Task ${TASK} -> Task ${new_task} (${MODE}, profile=${PROFILE}) via clean bringup restart..."
-
-  local launch_file="sim_bringup.launch.py"
-  if [[ "${MODE}" == "hardware" ]]; then
-    launch_file="hw_bringup.launch.py"
-  fi
-
-  # Preserve extra launch arguments (e.g., rviz:=true, headless:=true, dev_mode:=...) if running
-  local prev_cmdline extra_args=()
-  prev_cmdline="$({ pgrep -af '[r]os2 launch optimus_bringup' || true; } | head -n 1)"
-  if [[ -n "${prev_cmdline}" ]]; then
-    if grep -q "hw_bringup.launch.py" <<< "${prev_cmdline}"; then
-      launch_file="hw_bringup.launch.py"
-    fi
-    for tok in ${prev_cmdline}; do
-      if [[ "${tok}" == *":="* && "${tok}" != task:=* && "${tok}" != profile:=* ]]; then
-        extra_args+=("${tok}")
-      fi
-    done
-  fi
-
-  if [[ "${launch_file}" == "hw_bringup.launch.py" ]] && \
-     [[ ! -f "${WS_DIR}/src/optimus_bringup/launch/hw_bringup.launch.py" ]]; then
-    echo "[run.sh] ERROR: hw_bringup.launch.py is not implemented yet; cannot restart hardware stack."
-    return 1
-  fi
-
-  teardown_stack
-
-  mkdir -p "${WS_DIR}/log"
-  local log_file="${WS_DIR}/log/bringup_task${new_task}_$(date +%Y%m%d_%H%M%S).log"
-  local cmd=(ros2 launch optimus_bringup "${launch_file}" "task:=${new_task}" "profile:=${PROFILE}")
-  if ((${#extra_args[@]})); then
-    cmd+=("${extra_args[@]}")
-  fi
-
-  setsid "${cmd[@]}" >"${log_file}" 2>&1 </dev/null &
-  local new_pid=$!
-  sleep 1
-  if ! kill -0 "${new_pid}" 2>/dev/null; then
-    echo "[run.sh] ERROR: Failed to launch ${launch_file}; check ${log_file}"
-    return 1
-  fi
-  TASK="${new_task}"
-  echo "[run.sh] Relaunched ${launch_file} (task:=${TASK}, profile:=${PROFILE}, pid=${new_pid})."
-  echo "[run.sh] Logs: ${log_file}"
-  echo "[run.sh] Waiting for /mission/status..."
-  for _ in $(seq 1 20); do
-    if timeout 1 ros2 service list 2>/dev/null | grep -qx "/mission/start"; then
-      refresh_state
-      echo "[run.sh] Task ${TASK} stack ready (${MODE})."
-      return 0
-    fi
-    sleep 1
-  done
-  echo "[run.sh] Still starting up — check ${log_file} if needed."
-}
-
 do_rviz() {
   echo ""
   mapfile -t layouts < <("${SCRIPT_DIR}/rviz.sh" --list)
@@ -260,7 +174,6 @@ print_menu() {
   echo "  [x] Stop  (/mission/stop — zero vel, engages E-stop in sim)"
   echo "  [r] Reset / Next Run (/optimus/reset_run)"
   echo "  [p] Switch Profile (safe / fast / turbo — live param load)"
-  echo "  [t] Switch Task (1 <-> 2 — clean bringup restart)"
   echo "  [v] Open RViz2 layout (from optimus_eval/rviz/)"
   echo "  [d] Re-detect mode & task"
   echo "  [q] Quit console (keeps bringup & Gazebo running)"
@@ -278,7 +191,6 @@ while true; do
     x|X) do_stop ;;
     r|R) do_reset ;;
     p|P) do_profile; print_menu ;;
-    t|T) do_switch_task; print_menu ;;
     v|V) do_rviz; print_menu ;;
     d|D) refresh_state; print_menu ;;
     q|Q) do_quit ;;

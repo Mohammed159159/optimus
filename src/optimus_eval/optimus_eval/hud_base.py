@@ -22,7 +22,6 @@
 
 import glob
 import os
-import shlex
 import subprocess
 import threading
 from typing import Callable, Dict, List, Optional, Tuple
@@ -236,72 +235,3 @@ def apply_speed_profile_async(
                 on_done(False, str(exc))
 
     threading.Thread(target=_worker, daemon=True).start()
-
-
-def switch_task_detached(new_task: int, profile: str, sim_mode: bool = True) -> None:
-    """Tear down current bringup by exact PID and relaunch it with new_task."""
-    launch_file = 'sim_bringup.launch.py' if sim_mode else 'hw_bringup.launch.py'
-    launch_pids: List[str] = []
-    extra_args: List[str] = []
-    res = subprocess.run(
-        ['pgrep', '-af', '[r]os2 launch optimus_bringup'],
-        capture_output=True,
-        text=True,
-    )
-    for line in res.stdout.splitlines():
-        parts = line.strip().split(None, 1)
-        if not parts:
-            continue
-        launch_pids.append(parts[0])
-        if len(parts) > 1 and not extra_args:
-            if 'hw_bringup.launch.py' in parts[1]:
-                launch_file = 'hw_bringup.launch.py'
-            for tok in parts[1].split():
-                if ':=' in tok and not tok.startswith(('task:=', 'profile:=')):
-                    extra_args.append(tok)
-
-    gz_res = subprocess.run(
-        ['pgrep', '-f', '[i]gn gazebo|[g]z sim'],
-        capture_output=True,
-        text=True,
-    )
-    gz_pids = [p.strip() for p in gz_res.stdout.splitlines() if p.strip()]
-    all_pids = launch_pids + gz_pids
-    pid_list = ' '.join(shlex.quote(p) for p in all_pids if p.isdigit())
-
-    kill_block = ''
-    if pid_list:
-        kill_block = (
-            f'for p in {pid_list}; do kill -INT "$p" 2>/dev/null || true; done; '
-            'for _ in 1 2 3 4 5; do '
-            '  alive=0; '
-            f'  for p in {pid_list}; do kill -0 "$p" 2>/dev/null && alive=1; done; '
-            '  [ "$alive" -eq 0 ] && break; '
-            '  sleep 1; '
-            'done; '
-            f'for p in {pid_list}; do kill -KILL "$p" 2>/dev/null || true; done; '
-        )
-
-    extra_str = ' '.join(shlex.quote(a) for a in extra_args)
-    relaunch = (
-        f'exec ros2 launch optimus_bringup {shlex.quote(launch_file)} '
-        f'task:={int(new_task)} profile:={shlex.quote(profile)}'
-    )
-    if extra_str:
-        relaunch = f'{relaunch} {extra_str}'
-
-    script = (
-        'ros2 service call /mission/stop std_srvs/srv/Trigger "{}" >/dev/null 2>&1 || true; '
-        f'{kill_block}'
-        'rm -f /dev/shm/fastrtps_* /dev/shm/sem.fastrtps_* 2>/dev/null || true; '
-        f'{relaunch}'
-    )
-    log_path = f'/tmp/optimus_bringup_task{int(new_task)}.log'
-    with open(log_path, 'w', encoding='utf-8') as log_f:
-        subprocess.Popen(
-            ['bash', '-c', script],
-            stdin=subprocess.DEVNULL,
-            stdout=log_f,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
