@@ -8,7 +8,7 @@ This document specifies the runtime operator workflow for launching, visualizing
 
 - **Single source of truth for resets (`/optimus/reset_run`):** Replace split reset logic between the PyQt5 HUD and CLI scripts with one ordered ROS 2 service (`supervisor_node` in `optimus_bringup`).
 - **Out-of-the-box simulation motion:** Manage `/safety/estop_active` automatically in simulation so `twist_mux` unlocks on `/mission/start` without manual topic publishing, while leaving hardware safety nodes authoritative on physical hardware.
-- **Unified operator controls in both HUD and CLI:** Provide `START`, `STOP`, `RESET`, live speed profile switching (`safe` | `fast` | `turbo`), full-stack task switching (`1` ↔ `2`), and on-demand RViz2 layout launching from both `sim_hud_node` and `scripts/run.sh`.
+- **Unified operator controls in both HUD and CLI:** Provide `START`, `STOP`, `RESET`, live speed profile switching (`safe` | `fast` | `turbo`), and on-demand RViz2 layout launching from both `sim_hud_node` and `scripts/run.sh`. Task selection (`task:=1|2`) is set at bringup launch time.
 - **Two-terminal launch model:** Keep `ros2 launch` stdout/stderr readable in Terminal 1 and the interactive console (`scripts/run.sh`) clean in Terminal 2.
 
 ---
@@ -66,11 +66,10 @@ Both `sim_hud_node` and `scripts/run.sh` expose the same core operator actions:
 | **Stop** | `STOP` button | `[x]` | Calls `/mission/stop` (engages `/safety/estop_active` in sim) |
 | **Reset** | `RESET` button | `[r]` | Calls `/optimus/reset_run` (standalone fallback if `supervisor_node` is absent) |
 | **Switch Profile** | `SAFE` / `FAST` / `TURBO` | `[p]` | Applies `safe` / `fast` / `turbo` live via `SetParameters` (HUD) or `ros2 param load` (`run.sh`) |
-| **Switch Task (`1` ↔ `2`)** | `TASK -> 1/2` | `[t]` | Stops mission, tears down active bringup/Gazebo, and relaunches with toggled `task:=` |
 | **Open RViz2** | Layout selector + `RVIZ` | `[v]` | Opens any `optimus_eval/rviz/*.rviz` layout with auto-detected `use_sim_time` |
 | **Exit Console** | — | `[q]` / `Ctrl-C` | Exits `run.sh` cleanly while leaving Terminal 1 bringup & Gazebo running |
 
-`scripts/run.sh` auto-detects simulation vs. hardware mode (Gazebo process / `/clock` publisher) and active `task_mode` from `/mission/status`.
+`scripts/run.sh` auto-detects simulation vs. hardware mode (Gazebo process / `/clock` publisher) and active `task_mode` from `/mission/status`. Runtime task switching (`1` ↔ `2`) from the HUD / `run.sh` is tracked as a future TODO in [`docs/progress/README.md`](../../progress/README.md).
 
 ---
 

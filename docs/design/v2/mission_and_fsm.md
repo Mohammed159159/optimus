@@ -127,6 +127,5 @@ ros2 launch optimus_bringup sim_bringup.launch.py task:=2 profile:=fast
 - **`[x]` Stop:** Calls `/mission/stop` (immediate zero velocity; engages `/safety/estop_active` in sim while keeping Gazebo and all nodes alive).
 - **`[r]` Reset / Next Run:** Calls `/optimus/reset_run` (`supervisor_node` executes `/mission/stop` → Gazebo `set_pose` teleport if `sim_mode` → `/set_pose` `(0, 0, 0)` → `/world_model/reset` → `/eval/reset` → `/mission/reset`, arming `STATE_READY` in `< 30 s`).
 - **`[p]` Switch Profile (`safe` | `fast` | `turbo`):** Loads `config/profiles/<profile>.yaml` live into `/behavior_planner_node` and `/motion_controller_node` via `ros2 param load` without restarting.
-- **`[t]` Switch Task (`1` ↔ `2`):** Stops the mission, cleanly tears down the active bringup (and Gazebo in sim), and relaunches `sim_bringup.launch.py` or `hw_bringup.launch.py` with the toggled `task:=<1|2>` and current profile so sim and hardware stay in sync.
 - **`[v]` Open RViz2 Layout:** Picks and launches an RViz2 config from `optimus_eval/rviz/` via `scripts/rviz.sh` (automatically setting `use_sim_time`).
 - **`[q]` Quit:** Exits the operator console cleanly while leaving bringup and Gazebo running in Terminal 1.
