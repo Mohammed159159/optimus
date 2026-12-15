@@ -22,15 +22,37 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 
-def generate_launch_description():
+def _launch_setup(context, *_args, **_kwargs):
     pkg_share = get_package_share_directory('optimus_control')
     params_file = os.path.join(pkg_share, 'config', 'control_params.yaml')
+    profile_params_file = LaunchConfiguration('profile_params_file').perform(context).strip()
 
+    node_params = [params_file]
+    if profile_params_file and os.path.isfile(profile_params_file):
+        node_params.append(profile_params_file)
+
+    node_params.append({
+        'controller_type': LaunchConfiguration('controller').perform(context),
+        'use_sim_time': LaunchConfiguration('use_sim_time').perform(context).lower() == 'true',
+    })
+
+    return [
+        Node(
+            package='optimus_control',
+            executable='motion_controller_node',
+            name='motion_controller_node',
+            output='screen',
+            parameters=node_params,
+        )
+    ]
+
+
+def generate_launch_description():
     use_sim_time_arg = DeclareLaunchArgument(
         'use_sim_time', default_value='true', description='Use simulation /clock time'
     )
@@ -39,23 +61,15 @@ def generate_launch_description():
         default_value='pure_pursuit',
         description='Tracking controller (pid | stanley | pure_pursuit | mpc)',
     )
-
-    controller_node = Node(
-        package='optimus_control',
-        executable='motion_controller_node',
-        name='motion_controller_node',
-        output='screen',
-        parameters=[
-            params_file,
-            {
-                'controller_type': LaunchConfiguration('controller'),
-                'use_sim_time': LaunchConfiguration('use_sim_time'),
-            },
-        ],
+    profile_params_arg = DeclareLaunchArgument(
+        'profile_params_file',
+        default_value='',
+        description='Optional speed-profile YAML override (safe | fast | turbo)',
     )
 
     return LaunchDescription([
         use_sim_time_arg,
         controller_arg,
-        controller_node,
+        profile_params_arg,
+        OpaqueFunction(function=_launch_setup),
     ])

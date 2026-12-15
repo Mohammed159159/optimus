@@ -22,15 +22,39 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 
-def generate_launch_description():
+def _launch_setup(context, *_args, **_kwargs):
     pkg_share = get_package_share_directory('optimus_planning')
     params_file = os.path.join(pkg_share, 'config', 'planning_params.yaml')
+    profile_params_file = LaunchConfiguration('profile_params_file').perform(context).strip()
 
+    node_params = [params_file]
+    if profile_params_file and os.path.isfile(profile_params_file):
+        node_params.append(profile_params_file)
+
+    node_params.append({
+        'task_mode': int(LaunchConfiguration('task').perform(context)),
+        'planner_algo': LaunchConfiguration('planner_algo').perform(context),
+        'input_timeout_s': float(LaunchConfiguration('input_timeout_s').perform(context)),
+        'use_sim_time': LaunchConfiguration('use_sim_time').perform(context).lower() == 'true',
+    })
+
+    return [
+        Node(
+            package='optimus_planning',
+            executable='behavior_planner_node',
+            name='behavior_planner_node',
+            output='screen',
+            parameters=node_params,
+        )
+    ]
+
+
+def generate_launch_description():
     task_arg = DeclareLaunchArgument(
         'task', default_value='1', description='Task mode (1 = single lane, 2 = two-lane)'
     )
@@ -47,22 +71,10 @@ def generate_launch_description():
         default_value='0.5',
         description='Staleness timeout for /environment/state and /odometry/filtered -> ERROR',
     )
-
-    planner_node = Node(
-        package='optimus_planning',
-        executable='behavior_planner_node',
-        name='behavior_planner_node',
-        output='screen',
-        parameters=[
-            params_file,
-            {
-                'task_mode': PythonExpression(['int(', LaunchConfiguration('task'), ')']),
-                'planner_algo': LaunchConfiguration('planner_algo'),
-                'input_timeout_s': PythonExpression(
-                    ['float(', LaunchConfiguration('input_timeout_s'), ')']),
-                'use_sim_time': LaunchConfiguration('use_sim_time'),
-            },
-        ],
+    profile_params_arg = DeclareLaunchArgument(
+        'profile_params_file',
+        default_value='',
+        description='Optional speed-profile YAML override (safe | fast | turbo)',
     )
 
     return LaunchDescription([
@@ -70,5 +82,6 @@ def generate_launch_description():
         use_sim_time_arg,
         planner_algo_arg,
         input_timeout_arg,
-        planner_node,
+        profile_params_arg,
+        OpaqueFunction(function=_launch_setup),
     ])
