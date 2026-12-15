@@ -37,9 +37,13 @@ from optimus_eval.hud_base import (
     HUD_COLOR_GREEN,
     HUD_COLOR_RED,
     HUD_STYLESHEET,
+    launch_rviz_layout,
+    list_rviz_layouts,
+    load_profile_parameters,
     make_divider,
 )
 from PyQt5 import QtCore, QtGui, QtWidgets
+from rcl_interfaces.srv import SetParameters
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
@@ -94,6 +98,46 @@ class SimHudNode(Node):
         )
 
         self._reset_client = self.create_client(Trigger, '/eval/reset')
+        self._supervisor_reset_client = self.create_client(Trigger, '/optimus/reset_run')
+        self._start_client = self.create_client(Trigger, '/mission/start')
+        self._stop_client = self.create_client(Trigger, '/mission/stop')
+        self._param_clients = {
+            '/behavior_planner_node': self.create_client(
+                SetParameters, '/behavior_planner_node/set_parameters'
+            ),
+            '/motion_controller_node': self.create_client(
+                SetParameters, '/motion_controller_node/set_parameters'
+            ),
+        }
+
+    def trigger_start(self) -> None:
+        """Call /mission/start asynchronously."""
+        if self._start_client.service_is_ready():
+            self._start_client.call_async(Trigger.Request())
+        else:
+            self.get_logger().warn('/mission/start service not ready yet.')
+
+    def trigger_stop(self) -> None:
+        """Call /mission/stop asynchronously."""
+        if self._stop_client.service_is_ready():
+            self._stop_client.call_async(Trigger.Request())
+        else:
+            self.get_logger().warn('/mission/stop service not ready yet.')
+
+    def trigger_profile(self, profile: str) -> None:
+        """Apply safe/fast/turbo parameters directly via SetParameters services."""
+        try:
+            per_node = load_profile_parameters(profile)
+        except Exception as exc:
+            self.get_logger().error(f'Failed to load profile "{profile}": {exc}')
+            return
+        for node_fqn, params in per_node.items():
+            cli = self._param_clients.get(node_fqn)
+            if cli is None or not cli.service_is_ready():
+                self.get_logger().warn(f'{node_fqn}/set_parameters not ready.')
+                continue
+            cli.call_async(SetParameters.Request(parameters=params))
+        self.get_logger().info(f'Applied speed profile -> {profile}')
 
     def _elapsed_cb(self, msg: Float64) -> None:
         if not self._resetting:
@@ -142,16 +186,28 @@ class SimHudNode(Node):
         threading.Thread(target=self._reset_sequence, daemon=True).start()
 
     def _reset_sequence(self) -> None:
-        """Run teleport before /eval/reset and await completion to prevent flicker."""
+        """Call shared /optimus/reset_run service, with local fallback if standalone."""
         try:
-            self._teleport_to_start()
-            if self._reset_client.service_is_ready():
-                future = self._reset_client.call_async(Trigger.Request())
-                deadline = time.monotonic() + 1.5
+            if self._supervisor_reset_client.wait_for_service(timeout_sec=0.25):
+                future = self._supervisor_reset_client.call_async(Trigger.Request())
+                deadline = time.monotonic() + 5.0
                 while not future.done() and time.monotonic() < deadline:
                     time.sleep(0.02)
+                if not future.done():
+                    self.get_logger().warn('/optimus/reset_run timed out.')
             else:
-                self.get_logger().warn('/eval/reset service not ready yet.')
+                self.get_logger().warn(
+                    '/optimus/reset_run unavailable (standalone sim.launch.py?); '
+                    'falling back to Gazebo teleport + /eval/reset.'
+                )
+                self._teleport_to_start()
+                if self._reset_client.service_is_ready():
+                    future = self._reset_client.call_async(Trigger.Request())
+                    deadline = time.monotonic() + 1.5
+                    while not future.done() and time.monotonic() < deadline:
+                        time.sleep(0.02)
+                else:
+                    self.get_logger().warn('/eval/reset service not ready yet.')
             time.sleep(0.15)
         finally:
             self._resetting = False
@@ -276,12 +332,63 @@ class ArcadeHudWindow(QtWidgets.QWidget):
             self._obs_val.setText('N/A')
             self._obs_clr_val.setText('N/A')
 
-        # Reset button
-        self._reset_btn = QtWidgets.QPushButton('RESET RUN  (Teleport + Zero)')
+        # Mission controls: Start / Stop / Reset
+        ctrl_row = QtWidgets.QHBoxLayout()
+        ctrl_row.setSpacing(6)
+        self._start_btn = QtWidgets.QPushButton('START')
+        self._start_btn.setObjectName('StartBtn')
+        self._start_btn.setCursor(QtCore.Qt.PointingHandCursor)
+        self._start_btn.clicked.connect(self._on_start_clicked)
+        ctrl_row.addWidget(self._start_btn)
+
+        self._stop_btn = QtWidgets.QPushButton('STOP')
+        self._stop_btn.setObjectName('StopBtn')
+        self._stop_btn.setCursor(QtCore.Qt.PointingHandCursor)
+        self._stop_btn.clicked.connect(self._on_stop_clicked)
+        ctrl_row.addWidget(self._stop_btn)
+
+        self._reset_btn = QtWidgets.QPushButton('RESET')
         self._reset_btn.setObjectName('ResetBtn')
         self._reset_btn.setCursor(QtCore.Qt.PointingHandCursor)
         self._reset_btn.clicked.connect(self._on_reset_clicked)
-        root.addWidget(self._reset_btn)
+        ctrl_row.addWidget(self._reset_btn)
+        root.addLayout(ctrl_row)
+
+        # Speed profile toggles: safe / fast / turbo
+        self._active_profile = 'safe'
+        self._profile_btns = {}
+        prof_row = QtWidgets.QHBoxLayout()
+        prof_row.setSpacing(6)
+        for prof in ('safe', 'fast', 'turbo'):
+            btn = QtWidgets.QPushButton(prof.upper())
+            btn.setObjectName('ProfileBtn')
+            btn.setCheckable(True)
+            btn.setChecked(prof == self._active_profile)
+            btn.setCursor(QtCore.Qt.PointingHandCursor)
+            btn.clicked.connect(lambda _chk, p=prof: self._on_profile_clicked(p))
+            self._profile_btns[prof] = btn
+            prof_row.addWidget(btn)
+        root.addLayout(prof_row)
+
+        # RViz layout launcher
+        util_row = QtWidgets.QHBoxLayout()
+        util_row.setSpacing(6)
+        self._rviz_combo = QtWidgets.QComboBox()
+        self._rviz_combo.setObjectName('RvizCombo')
+        for name, path in list_rviz_layouts():
+            self._rviz_combo.addItem(name, path)
+        e2e_idx = self._rviz_combo.findText('e2e_debug.rviz')
+        if e2e_idx >= 0:
+            self._rviz_combo.setCurrentIndex(e2e_idx)
+        util_row.addWidget(self._rviz_combo, 1)
+
+        self._rviz_btn = QtWidgets.QPushButton('RVIZ')
+        self._rviz_btn.setObjectName('ActionBtn')
+        self._rviz_btn.setCursor(QtCore.Qt.PointingHandCursor)
+        self._rviz_btn.setEnabled(self._rviz_combo.count() > 0)
+        self._rviz_btn.clicked.connect(self._on_rviz_clicked)
+        util_row.addWidget(self._rviz_btn)
+        root.addLayout(util_row)
 
         self._refresh_labels()
 
@@ -291,6 +398,27 @@ class ArcadeHudWindow(QtWidgets.QWidget):
         if screen is not None:
             geo = screen.availableGeometry()
             self.move(geo.right() - self.width() - 24, geo.top() + 48)
+
+    def _on_start_clicked(self) -> None:
+        """Handle Start button click."""
+        self._node.trigger_start()
+
+    def _on_stop_clicked(self) -> None:
+        """Handle Stop button click."""
+        self._node.trigger_stop()
+
+    def _on_profile_clicked(self, profile: str) -> None:
+        """Switch speed profile live via SetParameters service calls."""
+        self._active_profile = profile
+        for name, btn in self._profile_btns.items():
+            btn.setChecked(name == profile)
+        self._node.trigger_profile(profile)
+
+    def _on_rviz_clicked(self) -> None:
+        """Open the selected RViz2 layout with use_sim_time:=true."""
+        path = self._rviz_combo.currentData()
+        if path:
+            launch_rviz_layout(str(path), use_sim_time=True)
 
     def _on_reset_clicked(self) -> None:
         """Handle Reset button click."""

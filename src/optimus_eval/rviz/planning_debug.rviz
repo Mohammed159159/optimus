@@ -32,6 +32,15 @@ Visualization Manager:
         Value: /environment/markers
     - Class: rviz_default_plugins/MarkerArray
       Enabled: true
+      Name: PlanningMarkers
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /planning/markers
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
       Name: EvalDebugMarkers
       Topic:
         Value: /eval/debug_markers
@@ -40,6 +49,11 @@ Visualization Manager:
     Fixed Frame: odom
     Frame Rate: 30
   Name: root
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/FocusCamera
   Views:
     Current:
       Class: rviz_default_plugins/Orbit

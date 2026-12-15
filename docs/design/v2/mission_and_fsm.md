@@ -120,10 +120,12 @@ PDF §7.3 allows **3 runs per task with at most 5 minutes between runs** (best c
 ros2 launch optimus_bringup sim_bringup.launch.py task:=2 profile:=fast
 
 # 2. Launch the interactive operator console in terminal 2:
-./scripts/run.sh <task:1|2> <profile:safe|fast|turbo>
+./scripts/run.sh
 ```
-`scripts/run.sh` provides single-key interactive mission control while keeping all reset orchestration external (avoiding any in-callback ROS 2 service deadlock):
+`scripts/run.sh` works identically across simulation and hardware: it auto-detects the active mode (`sim` vs. `hardware`) and active task from `/mission/status` (`task_mode`), and delegates resets to `supervisor_node` (`/optimus/reset_run` with a `MultiThreadedExecutor` + separate callback groups to avoid any ROS 2 service deadlock):
 - **`[s]` Start:** Calls `/mission/start` (`std_srvs/srv/Trigger`).
-- **`[x]` Stop:** Calls `/mission/stop` (immediate zero velocity while keeping Gazebo and all nodes alive).
-- **`[r]` Reset / Next Run:** Executes `/mission/stop` → Gazebo `set_pose` teleport (if in sim) → `/set_pose` (`(0, 0, 0)`) → `/world_model/reset` → `/eval/reset` → `/mission/reset` (arming `STATE_READY` in `< 30 s`, plus optional `rosbag2` capture).
-- **`[q]` Quit:** Calls `/mission/stop` and sends `SIGINT` cleanly to Gazebo and all ROS 2 launch processes.
+- **`[x]` Stop:** Calls `/mission/stop` (immediate zero velocity; engages `/safety/estop_active` in sim while keeping Gazebo and all nodes alive).
+- **`[r]` Reset / Next Run:** Calls `/optimus/reset_run` (`supervisor_node` executes `/mission/stop` → Gazebo `set_pose` teleport if `sim_mode` → `/set_pose` `(0, 0, 0)` → `/world_model/reset` → `/eval/reset` → `/mission/reset`, arming `STATE_READY` in `< 30 s`).
+- **`[p]` Switch Profile (`safe` | `fast` | `turbo`):** Loads `config/profiles/<profile>.yaml` live into `/behavior_planner_node` and `/motion_controller_node` via `ros2 param load` without restarting.
+- **`[v]` Open RViz2 Layout:** Picks and launches an RViz2 config from `optimus_eval/rviz/` via `scripts/rviz.sh` (automatically setting `use_sim_time`).
+- **`[q]` Quit:** Exits the operator console cleanly while leaving bringup and Gazebo running in Terminal 1.

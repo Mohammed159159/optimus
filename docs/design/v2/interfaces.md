@@ -255,13 +255,14 @@ No custom `.srv` files are needed; reuse standard services:
 
 | Service | Type | Server Node | Semantics |
 |---|---|---|---|
+| `/optimus/reset_run` | `std_srvs/srv/Trigger` | `supervisor_node` | Orchestrates strict ordered reset: `/mission/stop` → Gazebo `set_pose` (if `sim_mode`) → `/set_pose` → `/world_model/reset` → `/eval/reset` → `/mission/reset` |
 | `/mission/reset` | `std_srvs/srv/Trigger` | `behavior_planner_node` | Resets FSM to `IDLE`, verifies health checks, transitions to `READY` if sensors/EKF/lane lock are valid |
 | `/mission/start` | `std_srvs/srv/Trigger` | `behavior_planner_node` | Valid only in `STATE_READY`; transitions to `STATE_FOLLOW_RIGHT` and starts run timer |
 | `/mission/stop` | `std_srvs/srv/Trigger` | `behavior_planner_node` | Immediately transitions any active state to `STATE_STOPPED` (`MODE_STOP`) |
 | `/world_model/reset` | `std_srvs/srv/Trigger` | `world_model_node` | Snapshots `T_run_origin = current_ekf_pose`, clears tracked obstacles, resets `progress_s = 0.0` and `tape_lost_frames = 0` |
 | `/set_pose` | `robot_localization/srv/SetPose` | `ekf_node` | Built-in `robot_localization` reset to `(0, 0, 0)` so TF, RViz, and PlotJuggler restart cleanly at the origin |
 
-> **ROS 2 Deadlock Guardrail:** Never call `/world_model/reset` or `/set_pose` synchronously (`spin_until_future_complete`) from inside a `behavior_planner_node` service callback on a `MutuallyExclusiveCallbackGroup`. Orchestrate the ordered reset sequence externally from `scripts/run.sh` (recommended: `/set_pose` → `/world_model/reset` → `/mission/reset`) or use async future callbacks in a `ReentrantCallbackGroup` with a `MultiThreadedExecutor`.
+> **ROS 2 Deadlock Guardrail:** Never call `/world_model/reset` or `/set_pose` synchronously (`spin_until_future_complete`) from inside a `behavior_planner_node` service callback on a `MutuallyExclusiveCallbackGroup`. `supervisor_node` (`/optimus/reset_run`) orchestrates the ordered reset externally using a `MultiThreadedExecutor` with separate `MutuallyExclusiveCallbackGroup` (service server) and `ReentrantCallbackGroup` (outgoing service clients) plus `threading.Event` callbacks.
 
 ---
 

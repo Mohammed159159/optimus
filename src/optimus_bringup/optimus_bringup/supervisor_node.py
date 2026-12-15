@@ -1,0 +1,303 @@
+# Copyright 2026 Optimus Team
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in
+# all copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+# THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+# THE SOFTWARE.
+
+"""Shared mission reset orchestrator and sim E-stop supervisor node."""
+
+import math
+import shutil
+import subprocess
+import threading
+import time
+from typing import List, Optional
+
+from optimus_interfaces.msg import MissionStatus
+import rclpy
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
+from rclpy.executors import MultiThreadedExecutor
+from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
+from robot_localization.srv import SetPose
+from std_msgs.msg import Bool
+from std_srvs.srv import Trigger
+
+
+_DRIVE_AND_READY_STATES = (
+    MissionStatus.STATE_READY,
+    MissionStatus.STATE_FOLLOW_RIGHT,
+    MissionStatus.STATE_SWITCH_LEFT,
+    MissionStatus.STATE_FOLLOW_LEFT,
+    MissionStatus.STATE_SWITCH_RIGHT,
+    MissionStatus.STATE_FINISH,
+)
+
+
+def next_estop_state(mission_state: int, current_estop: bool) -> bool:
+    """Map MissionStatus.state onto the simulation /safety/estop_active flag."""
+    if mission_state in (MissionStatus.STATE_STOPPED, MissionStatus.STATE_ERROR):
+        return True
+    if mission_state in _DRIVE_AND_READY_STATES:
+        return False
+    return current_estop
+
+
+def build_gazebo_teleport_command(
+    world_name: str,
+    robot_name: str,
+    x: float,
+    y: float,
+    z: float,
+    yaw: float,
+    ign_bin: Optional[str] = None,
+    gz_bin: Optional[str] = None,
+) -> Optional[List[str]]:
+    """Build the ign/gz CLI command to snap robot_name back to spawn pose."""
+    qz = math.sin(0.5 * yaw)
+    qw = math.cos(0.5 * yaw)
+    pose_req = (
+        f'name: "{robot_name}", '
+        f'position: {{x: {x}, y: {y}, z: {z}}}, '
+        f'orientation: {{x: 0.0, y: 0.0, z: {qz}, w: {qw}}}'
+    )
+
+    ign_path = ign_bin if ign_bin is not None else shutil.which('ign')
+    gz_path = gz_bin if gz_bin is not None else shutil.which('gz')
+
+    if ign_path:
+        return [
+            ign_path, 'service',
+            '-s', f'/world/{world_name}/set_pose',
+            '--reqtype', 'ignition.msgs.Pose',
+            '--reptype', 'ignition.msgs.Boolean',
+            '--timeout', '1500',
+            '--req', pose_req,
+        ]
+    if gz_path:
+        return [
+            gz_path, 'service',
+            '-s', f'/world/{world_name}/set_pose',
+            '--reqtype', 'gz.msgs.Pose',
+            '--reptype', 'gz.msgs.Boolean',
+            '--timeout', '1500',
+            '--req', pose_req,
+        ]
+    return None
+
+
+def make_set_pose_request(x: float, y: float, yaw: float) -> SetPose.Request:
+    """Create a robot_localization SetPose request in the odom frame."""
+    req = SetPose.Request()
+    req.pose.header.frame_id = 'odom'
+    req.pose.pose.pose.position.x = float(x)
+    req.pose.pose.pose.position.y = float(y)
+    req.pose.pose.pose.position.z = 0.0
+    req.pose.pose.pose.orientation.x = 0.0
+    req.pose.pose.pose.orientation.y = 0.0
+    req.pose.pose.pose.orientation.z = math.sin(0.5 * float(yaw))
+    req.pose.pose.pose.orientation.w = math.cos(0.5 * float(yaw))
+    return req
+
+
+class SupervisorNode(Node):
+    """Centralizes /optimus/reset_run orchestration and simulation E-stop unlock."""
+
+    def __init__(self) -> None:
+        """Declare parameters, services, clients, and optional sim E-stop publisher."""
+        super().__init__('supervisor_node')
+
+        self.declare_parameter('sim_mode', True)
+        self.declare_parameter('manage_estop', True)
+        self.declare_parameter('task', 1)
+        self.declare_parameter('robot_name', 'optimus')
+        self.declare_parameter('spawn_x', 0.0)
+        self.declare_parameter('spawn_y', 0.0)
+        self.declare_parameter('spawn_z', 0.01)
+        self.declare_parameter('spawn_yaw', 0.0)
+        self.declare_parameter('estop_rate_hz', 10.0)
+
+        self._sim_mode = bool(self.get_parameter('sim_mode').value)
+        self._manage_estop = bool(self.get_parameter('manage_estop').value)
+        self._task = int(self.get_parameter('task').value)
+        self._robot_name = str(self.get_parameter('robot_name').value)
+        self._spawn_x = float(self.get_parameter('spawn_x').value)
+        self._spawn_y = float(self.get_parameter('spawn_y').value)
+        self._spawn_z = float(self.get_parameter('spawn_z').value)
+        self._spawn_yaw = float(self.get_parameter('spawn_yaw').value)
+        estop_rate_hz = max(1.0, float(self.get_parameter('estop_rate_hz').value))
+
+        self._estop_lock = threading.Lock()
+        self._estop_active = False
+
+        self._srv_group = MutuallyExclusiveCallbackGroup()
+        self._cli_group = ReentrantCallbackGroup()
+        self._sub_group = ReentrantCallbackGroup()
+
+        self._mission_stop_cli = self.create_client(
+            Trigger, '/mission/stop', callback_group=self._cli_group
+        )
+        self._set_pose_cli = self.create_client(
+            SetPose, '/set_pose', callback_group=self._cli_group
+        )
+        self._world_reset_cli = self.create_client(
+            Trigger, '/world_model/reset', callback_group=self._cli_group
+        )
+        self._eval_reset_cli = self.create_client(
+            Trigger, '/eval/reset', callback_group=self._cli_group
+        )
+        self._mission_reset_cli = self.create_client(
+            Trigger, '/mission/reset', callback_group=self._cli_group
+        )
+
+        self._reset_srv = self.create_service(
+            Trigger,
+            '/optimus/reset_run',
+            self._reset_run_cb,
+            callback_group=self._srv_group,
+        )
+
+        self._estop_pub = None
+        self._estop_timer = None
+        self._status_sub = None
+        if self._sim_mode and self._manage_estop:
+            estop_qos = QoSProfile(
+                reliability=ReliabilityPolicy.RELIABLE,
+                history=HistoryPolicy.KEEP_LAST,
+                depth=5,
+            )
+            status_qos = QoSProfile(
+                reliability=ReliabilityPolicy.RELIABLE,
+                durability=DurabilityPolicy.TRANSIENT_LOCAL,
+                history=HistoryPolicy.KEEP_LAST,
+                depth=1,
+            )
+            self._estop_pub = self.create_publisher(Bool, '/safety/estop_active', estop_qos)
+            self._status_sub = self.create_subscription(
+                MissionStatus,
+                '/mission/status',
+                self._status_cb,
+                status_qos,
+                callback_group=self._sub_group,
+            )
+            self._estop_timer = self.create_timer(
+                1.0 / estop_rate_hz,
+                self._publish_estop,
+                callback_group=self._sub_group,
+            )
+
+        self.get_logger().info(
+            f'supervisor_node ready (sim_mode={self._sim_mode}, '
+            f'manage_estop={self._sim_mode and self._manage_estop}, task={self._task})'
+        )
+
+    def _status_cb(self, msg: MissionStatus) -> None:
+        with self._estop_lock:
+            self._estop_active = next_estop_state(int(msg.state), self._estop_active)
+
+    def _publish_estop(self) -> None:
+        if self._estop_pub is None:
+            return
+        with self._estop_lock:
+            active = self._estop_active
+        self._estop_pub.publish(Bool(data=active))
+
+    def _call_service(self, client, request, label: str, timeout_s: float = 2.0) -> str:
+        if not client.wait_for_service(timeout_sec=0.2):
+            return f'{label}:unavailable'
+        done_event = threading.Event()
+        future = client.call_async(request)
+        future.add_done_callback(lambda _fut: done_event.set())
+        if not done_event.wait(timeout=timeout_s):
+            return f'{label}:timeout'
+        exc = future.exception()
+        if exc is not None:
+            return f'{label}:error({exc})'
+        return f'{label}:ok'
+
+    def _teleport_gazebo(self) -> str:
+        world_name = f'task{self._task}_world'
+        cmd = build_gazebo_teleport_command(
+            world_name,
+            self._robot_name,
+            self._spawn_x,
+            self._spawn_y,
+            self._spawn_z,
+            self._spawn_yaw,
+        )
+        if cmd is None:
+            return 'gazebo:no_cli'
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=3.0)
+            if res.returncode == 0:
+                return 'gazebo:ok'
+            return f'gazebo:rc={res.returncode}'
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return f'gazebo:error({exc})'
+
+    def _reset_run_cb(
+        self, _request: Trigger.Request, response: Trigger.Response
+    ) -> Trigger.Response:
+        """Execute strict ordered reset across mission, Gazebo, EKF, world model, and eval."""
+        steps: List[str] = []
+        steps.append(self._call_service(self._mission_stop_cli, Trigger.Request(), 'mission_stop'))
+
+        if self._sim_mode:
+            steps.append(self._teleport_gazebo())
+            time.sleep(0.1)
+
+        set_pose_req = make_set_pose_request(self._spawn_x, self._spawn_y, self._spawn_yaw)
+        steps.append(self._call_service(self._set_pose_cli, set_pose_req, 'ekf_set_pose'))
+        # Allow ekf_filter_node to publish the zeroed /odometry/filtered sample
+        # before world_model_node snapshots T_run_origin in /world_model/reset.
+        time.sleep(0.15)
+        steps.append(
+            self._call_service(self._world_reset_cli, Trigger.Request(), 'world_model_reset')
+        )
+        steps.append(self._call_service(self._eval_reset_cli, Trigger.Request(), 'eval_reset'))
+        steps.append(
+            self._call_service(self._mission_reset_cli, Trigger.Request(), 'mission_reset')
+        )
+
+        with self._estop_lock:
+            self._estop_active = False
+
+        summary = ', '.join(steps)
+        self.get_logger().info(f'/optimus/reset_run -> {summary}')
+        response.success = True
+        response.message = summary
+        return response
+
+
+def main(args=None) -> None:
+    """Entry point for supervisor_node."""
+    rclpy.init(args=args)
+    node = SupervisorNode()
+    executor = MultiThreadedExecutor(num_threads=4)
+    executor.add_node(node)
+    try:
+        executor.spin()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        executor.shutdown()
+        node.destroy_node()
+        rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()

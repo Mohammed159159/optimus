@@ -36,9 +36,11 @@ VALID_DEV_MODES = (
     'perception_bag',
 )
 
+VALID_PROFILES = ('safe', 'fast', 'turbo')
+
 
 def _launch_setup(context, *_args, **_kwargs):
-    """Validate dev_mode and assemble the matching simulation sub-tree."""
+    """Validate dev_mode/profile and assemble the matching simulation sub-tree."""
     dev_mode = LaunchConfiguration('dev_mode').perform(context).strip()
     if dev_mode not in VALID_DEV_MODES:
         raise RuntimeError(
@@ -46,17 +48,26 @@ def _launch_setup(context, *_args, **_kwargs):
             f"Valid options: {', '.join(VALID_DEV_MODES)}"
         )
 
+    profile = LaunchConfiguration('profile').perform(context).strip()
+    if profile not in VALID_PROFILES:
+        raise RuntimeError(
+            f"Invalid profile: '{profile}'. "
+            f"Valid options: {', '.join(VALID_PROFILES)}"
+        )
+
+    bringup_pkg = get_package_share_directory('optimus_bringup')
+    eval_pkg = get_package_share_directory('optimus_eval')
     sim_pkg = get_package_share_directory('optimus_simulation')
     est_pkg = get_package_share_directory('optimus_estimation')
     perc_pkg = get_package_share_directory('optimus_perception')
     plan_pkg = get_package_share_directory('optimus_planning')
     ctrl_pkg = get_package_share_directory('optimus_control')
 
+    profile_params_file = os.path.join(bringup_pkg, 'config', 'profiles', f'{profile}.yaml')
+
     task = LaunchConfiguration('task')
     use_sim_time = LaunchConfiguration('use_sim_time')
 
-    # TODO(bringup): Pass profile:=safe|fast|turbo YAML overrides into planning & control
-    # once algorithm cores are implemented, and add optional RViz2 launch condition.
     sim_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(sim_pkg, 'launch', 'sim.launch.py')),
         launch_arguments={
@@ -92,6 +103,7 @@ def _launch_setup(context, *_args, **_kwargs):
             'task': task,
             'use_sim_time': use_sim_time,
             'planner_algo': LaunchConfiguration('planner_algo'),
+            'profile_params_file': profile_params_file,
             # Dev benches start Gazebo + nodes together; tolerate sim-clock
             # settle transients instead of latching a sticky ERROR.
             'input_timeout_s': '3.0' if dev_mode == 'planning_only' else '0.5',
@@ -103,6 +115,7 @@ def _launch_setup(context, *_args, **_kwargs):
         launch_arguments={
             'use_sim_time': use_sim_time,
             'controller': LaunchConfiguration('controller'),
+            'profile_params_file': profile_params_file,
         }.items(),
     )
 
@@ -203,32 +216,93 @@ def _launch_setup(context, *_args, **_kwargs):
         }],
     )
 
+    supervisor_node = Node(
+        package='optimus_bringup',
+        executable='supervisor_node',
+        name='supervisor_node',
+        output='screen',
+        parameters=[{
+            'sim_mode': True,
+            'manage_estop': not (
+                dev_mode == 'estimation_only'
+                or (dev_mode == 'planning_only' and mock_controller_bool)
+            ),
+            'task': task_int,
+            'use_sim_time': use_sim_bool,
+        }],
+    )
+
+    rviz_bool = LaunchConfiguration('rviz').perform(context).lower() == 'true'
+    rviz_config_arg = LaunchConfiguration('rviz_config').perform(context).strip()
+    if not rviz_config_arg:
+        rviz_config_arg = os.path.join(eval_pkg, 'rviz', 'e2e_debug.rviz')
+    elif not os.path.isabs(rviz_config_arg) and not os.path.isfile(rviz_config_arg):
+        candidate = os.path.join(eval_pkg, 'rviz', rviz_config_arg)
+        if os.path.isfile(candidate):
+            rviz_config_arg = candidate
+
+    rviz_nodes = []
+    if rviz_bool:
+        rviz_nodes.append(
+            Node(
+                package='rviz2',
+                executable='rviz2',
+                name='rviz2',
+                output='screen',
+                arguments=['-d', rviz_config_arg],
+                parameters=[{'use_sim_time': use_sim_bool}],
+            )
+        )
+
     if dev_mode == 'disabled':
-        return [sim_launch, est_launch, perc_launch, plan_launch, ctrl_launch]
+        return [
+            sim_launch,
+            est_launch,
+            perc_launch,
+            plan_launch,
+            ctrl_launch,
+            supervisor_node,
+            *rviz_nodes,
+        ]
     if dev_mode == 'control_only':
         # Real control + mock planner trajectory. Odometry is selected by
         # odom_source (GT relay until the EKF is implemented).
-        return [sim_launch, odom_launch, mock_trajectory_node, ctrl_launch]
+        return [
+            sim_launch,
+            odom_launch,
+            mock_trajectory_node,
+            ctrl_launch,
+            supervisor_node,
+            *rviz_nodes,
+        ]
     if dev_mode == 'planning_only':
         # Real planning is the only real subsystem under test; perception,
         # estimation, and control are explicit dev mocks.
-        nodes = [sim_launch, odom_launch, mock_environment_node, plan_launch]
+        nodes = [sim_launch, odom_launch, mock_environment_node, plan_launch, supervisor_node]
         if mock_controller_bool:
             nodes.append(mock_controller_node)
         if trace_bool:
             nodes.append(l3_trace_node)
+        nodes.extend(rviz_nodes)
         return nodes
     if dev_mode == 'estimation_only':
         # Real EKF against a scripted S-curve. The GT-driven mock controller
         # moves the robot so /odometry/filtered can be compared with
         # /ground_truth/odom.
-        nodes = [sim_launch, est_launch, mock_trajectory_node, mock_controller_node]
+        nodes = [
+            sim_launch,
+            est_launch,
+            mock_trajectory_node,
+            mock_controller_node,
+            supervisor_node,
+        ]
         if trace_bool:
             nodes.append(l3_estimation_verifier_node)
+        nodes.extend(rviz_nodes)
         return nodes
     if dev_mode == 'perception_sim':
-        return [sim_launch, est_launch, perc_launch]
-    return [perc_launch]
+        return [sim_launch, est_launch, perc_launch, supervisor_node, *rviz_nodes]
+    return [perc_launch, *rviz_nodes]
 
 
 def generate_launch_description():
@@ -281,6 +355,14 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'headless', default_value='false',
             description='Run Gazebo server headless without GUI',
+        ),
+        DeclareLaunchArgument(
+            'rviz', default_value='false',
+            description='Launch RViz2 alongside simulation',
+        ),
+        DeclareLaunchArgument(
+            'rviz_config', default_value='',
+            description='RViz2 config path or filename in optimus_eval/rviz (default: e2e_debug.rviz)',
         ),
         DeclareLaunchArgument(
             'enable_hud', default_value='true',

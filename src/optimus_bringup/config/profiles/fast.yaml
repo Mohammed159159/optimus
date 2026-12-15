@@ -1,10 +1,10 @@
 # Run 2 preset: flying quintic lane switches at podium pace
 # TODO(tuning): Tune speed & accel ramps against sim_evaluator_node clearance metrics.
-behavior_planner_node:
+/behavior_planner_node:
   ros__parameters:
     target_speed: 1.40
 
-motion_controller_node:
+/motion_controller_node:
   ros__parameters:
     v_max: 1.50
     omega_max: 3.00

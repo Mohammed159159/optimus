@@ -46,6 +46,7 @@ Because `optimus_interfaces` (`v0.2.0`) is frozen, each sub-team works in parall
 ### 4. Estimation, Bringup & Integration Day (`optimus_estimation`, `optimus_bringup`, `optimus_eval`)
 - `optimus_estimation` L1 & L3 verified (`ekf_rl` vs. `wheel_only` via `./scripts/run_l3_estimation.sh`, plus `planning_only` with `odom_source:=ekf`); inspect `/odometry/filtered` vs. `/ground_truth/odom` in PlotJuggler during full-stack runs as needed.
 - Wire `profile:=safe|fast|turbo` YAML overrides into planning & control inside `sim_bringup.launch.py` and add a default RViz2 bringup config.
+- **TODO (`optimus_eval` HUD & `scripts/run.sh`):** Add runtime task switching (`1 <-> 2`) from the PyQt5 HUD and `scripts/run.sh` (cleanly tearing down and relaunching `sim_bringup.launch.py` / `hw_bringup.launch.py` while preserving launch args and keeping sim/hardware in sync).
 - On **Integration Day**, launch the full real stack (`dev_mode:=disabled`), run `./scripts/run.sh`, and tune speed presets against `optimus_eval`.
 
 ### 5. Milestone 2 (Hardware) & Deferred Deliverables

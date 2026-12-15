@@ -278,27 +278,51 @@ class WorldModelNode(Node):
             x, y = core.to_odom(s, d)
             return Point(x=x, y=y, z=z)
 
+        h = snap.track_heading
+        qz, qw = math.sin(h / 2.0), math.cos(h / 2.0)
+
+        def flat_slab(ns, mid, s_c, d_c, len_s, wid_d, z, rgba):
+            m = self._marker(ns, mid, Marker.CUBE, stamp, rgba)
+            m.pose.position = pt(s_c, d_c, z)
+            m.pose.orientation.z = qz
+            m.pose.orientation.w = qw
+            m.scale.x = max(len_s, 0.01)
+            m.scale.y = max(wid_d, 0.01)
+            m.scale.z = 0.004
+            return m
+
         # tapes: right lane edges at d = -W/2, +W/2 (+ 3W/2 for Task 2)
         for i in range(snap.num_lanes + 1):
-            m = self._marker('tapes', i, Marker.LINE_STRIP, stamp, (0.05, 0.05, 0.05, 1.0))
-            m.scale.x = 0.02
             d = -W / 2.0 + i * W
-            m.points = [pt(0.0, d, 0.002), pt(L, d, 0.002)]
-            arr.markers.append(m)
-        # lane strips 1.5 m ahead: green free / red blocked
+            arr.markers.append(
+                flat_slab('tapes', i, 0.5 * L, d, L, 0.02, 0.002, (0.05, 0.05, 0.05, 1.0))
+            )
+        # lane strips over blocked_lookahead_m ahead: green free / red blocked
+        lookahead_s = core.cfg.blocked_lookahead_m
+        s0 = snap.progress_s
+        s1 = min(L, s0 + lookahead_s)
+        seg_len = max(s1 - s0, 0.01)
         for i, blocked in enumerate([snap.right_lane_blocked, snap.left_lane_blocked]
                                     [:snap.num_lanes]):
-            m = self._marker('lanes', i, Marker.LINE_STRIP, stamp,
-                             (0.9, 0.1, 0.1, 0.5) if blocked else (0.1, 0.8, 0.1, 0.5))
-            m.scale.x = W * 0.8
-            s0 = snap.progress_s
-            m.points = [pt(s0, i * W, 0.001), pt(min(L, s0 + 1.5), i * W, 0.001)]
-            arr.markers.append(m)
+            col = (0.9, 0.1, 0.1, 0.45) if blocked else (0.1, 0.8, 0.1, 0.45)
+            arr.markers.append(
+                flat_slab('lanes', i, 0.5 * (s0 + s1), i * W, seg_len, W * 0.8, 0.002, col)
+            )
+        # blocked_lookahead_m horizon tick across all lanes
+        d_mid = -W / 2.0 + 0.5 * snap.num_lanes * W
+        arr.markers.append(
+            flat_slab(
+                'lookahead_horizon', 0, s1, d_mid, 0.02, snap.num_lanes * W,
+                0.003, (0.53, 0.75, 0.82, 0.8),
+            )
+        )
         # finish line
-        m = self._marker('finish', 0, Marker.LINE_STRIP, stamp, (1.0, 1.0, 1.0, 1.0))
-        m.scale.x = 0.03
-        m.points = [pt(L, -W / 2.0, 0.003), pt(L, -W / 2.0 + snap.num_lanes * W, 0.003)]
-        arr.markers.append(m)
+        arr.markers.append(
+            flat_slab(
+                'finish', 0, L, d_mid, 0.03, snap.num_lanes * W,
+                0.003, (1.0, 1.0, 1.0, 1.0),
+            )
+        )
         # tracked obstacles: solid box (confirmed red / tentative yellow) + label
         for t in snap.tracked_obstacles:
             col = (0.9, 0.1, 0.1, 0.7) if t.confirmed else (1.0, 0.8, 0.0, 0.4)
@@ -321,12 +345,25 @@ class WorldModelNode(Node):
     def _reset_cb(
         self, _request: Trigger.Request, response: Trigger.Response
     ) -> Trigger.Response:
-        """Snapshot run-local origin and clear tracked obstacles/counters."""
+        """Snapshot run-local origin, clear buffers/obstacles, and purge RViz markers."""
+        self._pending.clear()
+        self._pose_t.clear()
+        self._pose_v.clear()
         if self._latest_odom is not None:
             p = self._latest_odom.pose.pose.position
             self._core.reset(p.x, p.y, _yaw(self._latest_odom.pose.pose.orientation))
         else:
             self._core.reset()
+
+        if self._markers_pub.get_subscription_count() > 0:
+            clear_arr = MarkerArray()
+            delete_all = Marker()
+            delete_all.header.frame_id = self._odom_frame
+            delete_all.header.stamp = self.get_clock().now().to_msg()
+            delete_all.action = Marker.DELETEALL
+            clear_arr.markers.append(delete_all)
+            self._markers_pub.publish(clear_arr)
+
         response.success = True
         response.message = 'World model reset'
         self.get_logger().info('world model reset (run-local origin snapshotted)')
