@@ -352,7 +352,7 @@ Both competition tracks are modeled in \texttt{optimus\_simulation} using Gazebo
 \subsection{Opt-In MuJoCo Backend (\texttt{sim\_backend:=mujoco})}
 To enable fast cross-simulator validation without disturbing the nine-package workspace structure, frozen \texttt{optimus\_interfaces}~v0.2.0 contracts, or default Gazebo workflow (\texttt{sim\_backend:=gazebo}), we integrated \textbf{MuJoCo} as an opt-in backend selected via \texttt{sim\_backend:=mujoco} in \texttt{sim.launch.py} and \texttt{sim\_bringup.launch.py}:
 \begin{itemize}[leftmargin=1.5em, itemsep=2pt]
-  \item \textbf{MJCF Robot \& World Parity:} \texttt{optimus\_description/mjcf/optimus.xml} mirrors \texttt{optimus.urdf.xacro} with separated \texttt{visual} (\texttt{group=2}) and \texttt{collision} (\texttt{group=3}) geoms, hinge velocity actuators, \texttt{priority="1"} low-friction passive caster contact, \texttt{imu\_site} sensors, and a $15^\circ$-pitched \texttt{rgbd\_camera}. Task~1 and Task~2 scenes (\texttt{worlds/mujoco/task\{1,2\}\_world.xml}) use a \SI{1}{\milli\second} discrete step and calibrated \texttt{<map znear="0.0074"/>} (\SI{0.0999}{\meter} effective near clip) to match Gazebo's \SI{0.10}{\meter} clipping plane.
+  \item \textbf{MJCF Robot \& World Parity:} \texttt{optimus\_description/mjcf/optimus.xml} mirrors \texttt{optimus.urdf.xacro} with separated \texttt{visual} (\texttt{group=2}) and \texttt{collision} (\texttt{group=3}) geoms, hinge velocity actuators, \texttt{priority="1"} low-friction passive caster contact, \texttt{imu\_site} sensors, and a $15^\circ$-pitched \texttt{rgbd\_camera}. Task~1 and Task~2 scenes (\texttt{worlds/mujoco/task\{1,2\}\_world.xml}, \Cref{fig:visuals}) use a \SI{1}{\milli\second} discrete step and calibrated \texttt{<map znear="0.0074"/>} (\SI{0.0999}{\meter} effective near clip) to match Gazebo's \SI{0.10}{\meter} clipping plane.
   \item \textbf{Decoupled Core \& Real-Time Camera Streaming:} Pure-Python \texttt{mujoco\_sim\_core.py} (zero ROS~2 imports) encapsulates \texttt{MjSpec} composition, differential-drive actuation, RK2 wheel odometry, noisy IMU synthesis, and offscreen \texttt{mujoco.Renderer} RGB/depth rendering. A thin \texttt{rclpy} wrapper (\texttt{mujoco\_sim\_node.py}) runs physics and GL rendering on a single thread, never publishes \texttt{/tf}, serves \texttt{/sim/reset\_pose} for \texttt{supervisor\_node}, \texttt{sim\_hud\_node}, and \texttt{scripts/run.sh}, and uses \texttt{array.array('B')} \texttt{Image.data} packing with a precomputed \texttt{int16} RGB noise pool to sustain $1.000\times$ real-time simulation ($0.948\times$ headless EGL) while streaming $640 \times 480$ RGB and \texttt{32FC1} depth frames.
   \item \textbf{Opt-In Host Setup:} Developers enable MuJoCo via \texttt{./scripts/setup\_humble\_env.sh --mujoco} or standalone \texttt{./scripts/setup\_mujoco\_env.sh}, which installs \texttt{mujoco>=3.2,<4.0} in user-site Python~3.10 and verifies headless EGL/OSMesa offscreen rendering.
 \end{itemize}
@@ -491,7 +491,7 @@ The workspace comprises nine modular \texttt{colcon} packages (\Cref{tab:package
   \end{tabular}
 \end{table}
 
-To measure compliance objectively against the MCT443s rubric, \texttt{sim\_evaluator\_node} runs a pure-Python 2D \textbf{Separating Axis Theorem (SAT)} geometry engine over four axes per wheel and chassis oriented bounding box (OBB) against every SDF tape and obstacle AABB. Rising-edge contact trackers with 3-tick hysteresis count exact \texttt{outer\_tape\_touches}, \texttt{obstacle\_collisions}, minimum clearances, and nose-crossing time. \Cref{fig:visuals} shows the live Gazebo Fortress scene, RViz2 \texttt{e2e\_debug.rviz} markers, and PyQt5 Arcade HUD captured mid-maneuver during a Task~2 run.
+To measure compliance objectively against the MCT443s rubric, \texttt{sim\_evaluator\_node} runs a pure-Python 2D \textbf{Separating Axis Theorem (SAT)} geometry engine over four axes per wheel and chassis oriented bounding box (OBB) against every SDF tape and obstacle AABB. Rising-edge contact trackers with 3-tick hysteresis count exact \texttt{outer\_tape\_touches}, \texttt{obstacle\_collisions}, minimum clearances, and nose-crossing time. \Cref{fig:visuals} shows the live Gazebo Fortress and MuJoCo scenes, RViz2 \texttt{e2e\_debug.rviz} markers, and PyQt5 Arcade HUD captured during Task~2 runs.
 
 \begin{figure}[H]
   \centering
@@ -503,17 +503,23 @@ To measure compliance objectively against the MCT443s rubric, \texttt{sim\_evalu
   \hfill
   \begin{subfigure}[t]{0.49\textwidth}
     \centering
+    \includegraphics[width=\linewidth, height=4.4cm, keepaspectratio]{mujoco_task2.jpg}
+    \caption{MuJoCo Task~2 scene}
+  \end{subfigure}
+
+  \vspace{0.35cm}
+  \begin{subfigure}[t]{0.54\textwidth}
+    \centering
     \includegraphics[width=\linewidth, height=4.4cm, keepaspectratio]{rviz_e2e.png}
     \caption{RViz2 world model \& debug image}
   \end{subfigure}
-
-  \vspace{0.4cm}
-  \begin{subfigure}[t]{0.36\textwidth}
+  \hfill
+  \begin{subfigure}[t]{0.40\textwidth}
     \centering
-    \includegraphics[width=\linewidth]{sim_hud.png}
+    \includegraphics[width=\linewidth, height=4.4cm, keepaspectratio]{sim_hud.png}
     \caption{PyQt5 Arcade HUD}
   \end{subfigure}
-  \caption{Live Task~2 simulation visualization: (a) Optimus in the Gazebo Fortress Task~2 world; (b) RViz2 (\texttt{e2e\_debug.rviz}) showing the perception debug image, vision-anchored lane slabs, confirmed obstacle~\#1, and planned path; (c) live PyQt5 HUD telemetry.}
+  \caption{Live Task~2 simulation visualization: (a) Optimus in the Gazebo Fortress Task~2 world; (b) Optimus in the MuJoCo Task~2 world (\texttt{sim\_backend:=mujoco}); (c) RViz2 (\texttt{e2e\_debug.rviz}) showing the perception debug image, vision-anchored lane slabs, confirmed obstacle~\#1, and planned path; (d) live PyQt5 HUD telemetry.}
   \label{fig:visuals}
 \end{figure}
 
