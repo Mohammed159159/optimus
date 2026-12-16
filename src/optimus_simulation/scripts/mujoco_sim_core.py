@@ -198,6 +198,17 @@ class MujocoSimCore:
         # Lazily initialized on the GL-owning thread
         self._renderer: Optional[mujoco.Renderer] = None
         self._vel_buf = np.zeros(6, dtype=np.float64)
+        self._rgb_noise_pad = 32
+        self._rgb_noise_pool: Optional[np.ndarray] = None
+        if self._enable_camera and self._rgb_std > 0.0:
+            pool_shape = (
+                self._cam_height + self._rgb_noise_pad,
+                self._cam_width + self._rgb_noise_pad,
+                3,
+            )
+            self._rgb_noise_pool = np.rint(
+                self._rng.normal(0.0, self._rgb_std * 255.0, size=pool_shape)
+            ).astype(np.int16)
 
     def _sensor_slice(self, name: str) -> Tuple[int, int]:
         """Return (start_address, dimension) for a named MuJoCo sensor."""
@@ -346,9 +357,11 @@ class MujocoSimCore:
         self._renderer.disable_depth_rendering()
         self._renderer.update_scene(self.data, camera='rgbd_camera')
         rgb = self._renderer.render().copy()
-        if add_noise and self._rgb_std > 0.0:
-            noise = self._rng.normal(0.0, self._rgb_std * 255.0, size=rgb.shape)
-            rgb = np.clip(rgb.astype(np.float32) + noise, 0.0, 255.0).astype(np.uint8)
+        if add_noise and self._rgb_noise_pool is not None:
+            dy = int(self._rng.integers(0, self._rgb_noise_pad))
+            dx = int(self._rng.integers(0, self._rgb_noise_pad))
+            noise = self._rgb_noise_pool[dy:dy + self._cam_height, dx:dx + self._cam_width]
+            rgb = np.clip(rgb.astype(np.int16) + noise, 0, 255).astype(np.uint8)
 
         self._renderer.enable_depth_rendering()
         self._renderer.update_scene(self.data, camera='rgbd_camera')

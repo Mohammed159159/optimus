@@ -21,6 +21,7 @@
 
 """Thin ROS 2 node wrapping MujocoSimCore with Gazebo-equivalent topics and services."""
 
+import array
 import os
 from pathlib import Path
 import sys
@@ -293,6 +294,29 @@ class MujocoSimNode(Node):
         msg.linear_acceleration.z = sample.az
         self._imu_pub.publish(msg)
 
+    @staticmethod
+    def _pack_image_msg(
+        stamp: RosTime,
+        height: int,
+        width: int,
+        encoding: str,
+        step: int,
+        payload: bytes,
+    ) -> Image:
+        """Build a sensor_msgs/Image using array('B') to skip Python per-byte checks."""
+        msg = Image()
+        msg.header.stamp = stamp
+        msg.header.frame_id = 'camera_optical_frame'
+        msg.height = height
+        msg.width = width
+        msg.encoding = encoding
+        msg.is_bigendian = 0
+        msg.step = step
+        buf = array.array('B')
+        buf.frombytes(payload)
+        msg.data = buf
+        return msg
+
     def _publish_camera(self, stamp: RosTime) -> None:
         if not self.enable_camera:
             return
@@ -306,26 +330,20 @@ class MujocoSimNode(Node):
         if need_rgb or need_depth:
             rgb, depth = self.core.render_rgbd(add_noise=True)
             if need_rgb:
-                rgb_msg = Image()
-                rgb_msg.header.stamp = stamp
-                rgb_msg.header.frame_id = 'camera_optical_frame'
-                rgb_msg.height, rgb_msg.width = rgb.shape[:2]
-                rgb_msg.encoding = 'rgb8'
-                rgb_msg.is_bigendian = 0
-                rgb_msg.step = rgb_msg.width * 3
-                rgb_msg.data = rgb.tobytes()
-                self._rgb_pub.publish(rgb_msg)
+                self._rgb_pub.publish(
+                    self._pack_image_msg(
+                        stamp, rgb.shape[0], rgb.shape[1], 'rgb8', rgb.shape[1] * 3,
+                        rgb.tobytes(),
+                    )
+                )
             if need_depth:
                 depth_f32 = np.ascontiguousarray(depth, dtype=np.float32)
-                depth_msg = Image()
-                depth_msg.header.stamp = stamp
-                depth_msg.header.frame_id = 'camera_optical_frame'
-                depth_msg.height, depth_msg.width = depth_f32.shape[:2]
-                depth_msg.encoding = '32FC1'
-                depth_msg.is_bigendian = 0
-                depth_msg.step = depth_msg.width * 4
-                depth_msg.data = depth_f32.tobytes()
-                self._depth_pub.publish(depth_msg)
+                self._depth_pub.publish(
+                    self._pack_image_msg(
+                        stamp, depth_f32.shape[0], depth_f32.shape[1], '32FC1',
+                        depth_f32.shape[1] * 4, depth_f32.tobytes(),
+                    )
+                )
 
         if need_info:
             info = self._cam_info_template
