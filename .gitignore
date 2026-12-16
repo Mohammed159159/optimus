@@ -31,3 +31,6 @@ bags/
 # OS
 .DS_Store
 Thumbs.db
+
+# MuJoCo runtime log
+MUJOCO_LOG.TXT

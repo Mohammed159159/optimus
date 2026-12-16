@@ -1,0 +1,97 @@
+<mujoco model="optimus">
+  <compiler angle="radian" autolimits="true"/>
+
+  <default>
+    <default class="visual">
+      <geom group="2" contype="0" conaffinity="0" density="0" mass="0"/>
+    </default>
+    <default class="collision">
+      <geom group="3" contype="1" conaffinity="1" rgba="0.20 0.75 0.35 0.50"/>
+    </default>
+  </default>
+
+  <worldbody>
+    <!-- Ground projection frame (REP-105 base_footprint at z=0, zero transform, no freejoint) -->
+    <body name="optimus" pos="0 0 0">
+      <!-- Rear drive axle midpoint frame (base_link at z = wheel_radius = 0.035 m) -->
+      <body name="base_link" pos="0 0 0.035">
+        <inertial pos="0.080 0 0.040" mass="2.2"
+                  diaginertia="0.0071133333 0.0155466667 0.0203133333"/>
+        <geom name="chassis_visual" class="visual" type="box"
+              pos="0.080 0 0.040" size="0.140 0.090 0.040"
+              rgba="0.12 0.35 0.72 1"/>
+        <geom name="chassis_collision" class="collision" type="box"
+              pos="0.080 0 0.040" size="0.140 0.090 0.040"/>
+
+        <!-- Left drive wheel -->
+        <body name="left_wheel_link" pos="0 0.1075 0">
+          <joint name="left_wheel_joint" type="hinge" axis="0 1 0"
+                 damping="0.02" frictionloss="0.01" armature="0.002"/>
+          <inertial pos="0 0 0" mass="0.25"
+                    diaginertia="8.958333e-5 1.53125e-4 8.958333e-5"/>
+          <geom name="left_wheel_visual" class="visual" type="cylinder"
+                size="0.035 0.0125" euler="1.57079632679 0 0"
+                rgba="0.15 0.15 0.17 1"/>
+          <geom name="left_wheel_collision" class="collision" type="cylinder"
+                size="0.035 0.0125" euler="1.57079632679 0 0"
+                friction="1.0 0.005 0.0001"/>
+        </body>
+
+        <!-- Right drive wheel -->
+        <body name="right_wheel_link" pos="0 -0.1075 0">
+          <joint name="right_wheel_joint" type="hinge" axis="0 1 0"
+                 damping="0.02" frictionloss="0.01" armature="0.002"/>
+          <inertial pos="0 0 0" mass="0.25"
+                    diaginertia="8.958333e-5 1.53125e-4 8.958333e-5"/>
+          <geom name="right_wheel_visual" class="visual" type="cylinder"
+                size="0.035 0.0125" euler="1.57079632679 0 0"
+                rgba="0.15 0.15 0.17 1"/>
+          <geom name="right_wheel_collision" class="collision" type="cylinder"
+                size="0.035 0.0125" euler="1.57079632679 0 0"
+                friction="1.0 0.005 0.0001"/>
+        </body>
+
+        <!-- Front passive low-friction caster touching z=0 ground plane -->
+        <body name="caster_wheel_link" pos="0.180 0 -0.020">
+          <inertial pos="0 0 0" mass="0.10" diaginertia="9e-6 9e-6 9e-6"/>
+          <geom name="caster_wheel_visual" class="visual" type="sphere"
+                size="0.015" rgba="0.70 0.72 0.75 1"/>
+          <geom name="caster_wheel_collision" class="collision" type="sphere"
+                size="0.015" friction="0.01 0.001 0.0001" condim="1" priority="1"/>
+        </body>
+
+        <!-- IMU centered over rear drive axle -->
+        <body name="imu_link" pos="0 0 0.050">
+          <inertial pos="0 0 0" mass="0.02" diaginertia="1.74e-6 1.74e-6 3.0e-6"/>
+          <geom name="imu_visual" class="visual" type="box"
+                size="0.015 0.015 0.006" rgba="0.08 0.08 0.08 1"/>
+          <site name="imu_site" group="4" pos="0 0 0" size="0.005"
+                rgba="0.15 0.80 0.85 0.35"/>
+        </body>
+
+        <!-- RGB-D camera mount (z = 0.180 - 0.035 = 0.145 m above base_link, 15 deg pitch down) -->
+        <body name="camera_link" pos="0.130 0 0.145" euler="0 0.2617993878 0">
+          <inertial pos="0 0 0" mass="0.08"
+                    diaginertia="5.8166667e-5 8.3333333e-6 5.8166667e-5"/>
+          <geom name="camera_visual" class="visual" type="box"
+                size="0.0125 0.045 0.0125" rgba="0.08 0.08 0.08 1"/>
+          <geom name="camera_collision" class="collision" type="box"
+                size="0.0125 0.045 0.0125"/>
+          <camera name="rgbd_camera" pos="0 0 0" fovy="55.41"
+                  xyaxes="0 -1 0 0 0 1"/>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <velocity name="left_wheel_vel" joint="left_wheel_joint" kv="1.0"/>
+    <velocity name="right_wheel_vel" joint="right_wheel_joint" kv="1.0"/>
+  </actuator>
+
+  <sensor>
+    <gyro name="imu_gyro" site="imu_site"/>
+    <accelerometer name="imu_accel" site="imu_site"/>
+    <framequat name="imu_quat" objtype="site" objname="imu_site"/>
+  </sensor>
+</mujoco>

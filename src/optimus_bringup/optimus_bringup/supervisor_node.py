@@ -57,6 +57,13 @@ def next_estop_state(mission_state: int, current_estop: bool) -> bool:
     return current_estop
 
 
+def select_sim_reset_backend(sim_backend: str, sim_reset_ready: bool) -> str:
+    """Return 'mujoco' if sim_backend is 'mujoco' or /sim/reset_pose is ready, else 'gazebo'."""
+    if sim_backend == 'mujoco' or sim_reset_ready:
+        return 'mujoco'
+    return 'gazebo'
+
+
 def build_gazebo_teleport_command(
     world_name: str,
     robot_name: str,
@@ -122,6 +129,7 @@ class SupervisorNode(Node):
         super().__init__('supervisor_node')
 
         self.declare_parameter('sim_mode', True)
+        self.declare_parameter('sim_backend', 'gazebo')
         self.declare_parameter('manage_estop', True)
         self.declare_parameter('task', 1)
         self.declare_parameter('robot_name', 'optimus')
@@ -132,6 +140,7 @@ class SupervisorNode(Node):
         self.declare_parameter('estop_rate_hz', 10.0)
 
         self._sim_mode = bool(self.get_parameter('sim_mode').value)
+        self._sim_backend = str(self.get_parameter('sim_backend').value)
         self._manage_estop = bool(self.get_parameter('manage_estop').value)
         self._task = int(self.get_parameter('task').value)
         self._robot_name = str(self.get_parameter('robot_name').value)
@@ -162,6 +171,9 @@ class SupervisorNode(Node):
         )
         self._mission_reset_cli = self.create_client(
             Trigger, '/mission/reset', callback_group=self._cli_group
+        )
+        self._sim_reset_cli = self.create_client(
+            Trigger, '/sim/reset_pose', callback_group=self._cli_group
         )
 
         self._reset_srv = self.create_service(
@@ -202,6 +214,7 @@ class SupervisorNode(Node):
 
         self.get_logger().info(
             f'supervisor_node ready (sim_mode={self._sim_mode}, '
+            f'sim_backend={self._sim_backend}, '
             f'manage_estop={self._sim_mode and self._manage_estop}, task={self._task})'
         )
 
@@ -252,12 +265,22 @@ class SupervisorNode(Node):
     def _reset_run_cb(
         self, _request: Trigger.Request, response: Trigger.Response
     ) -> Trigger.Response:
-        """Execute strict ordered reset across mission, Gazebo, EKF, world model, and eval."""
+        """Execute strict ordered reset across mission, sim pose, EKF, world model, and eval."""
         steps: List[str] = []
         steps.append(self._call_service(self._mission_stop_cli, Trigger.Request(), 'mission_stop'))
 
         if self._sim_mode:
-            steps.append(self._teleport_gazebo())
+            backend = select_sim_reset_backend(
+                self._sim_backend, self._sim_reset_cli.service_is_ready()
+            )
+            if backend == 'mujoco':
+                steps.append(
+                    self._call_service(
+                        self._sim_reset_cli, Trigger.Request(), 'mujoco_reset'
+                    )
+                )
+            else:
+                steps.append(self._teleport_gazebo())
             time.sleep(0.1)
 
         set_pose_req = make_set_pose_request(self._spawn_x, self._spawn_y, self._spawn_yaw)

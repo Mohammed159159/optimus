@@ -43,6 +43,17 @@ install(PROGRAMS
   RENAME l3_estimation_verifier_node
 )
 
+install(PROGRAMS
+  scripts/mujoco_sim_node.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME mujoco_sim_node
+)
+
+install(PROGRAMS
+  scripts/mujoco_sim_core.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 install(DIRECTORY
   config
   worlds
@@ -53,6 +64,8 @@ install(DIRECTORY
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   ament_lint_auto_find_test_dependencies()
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_mujoco_sim_core test/test_mujoco_sim_core.py)
 endif()
 
 ament_package()

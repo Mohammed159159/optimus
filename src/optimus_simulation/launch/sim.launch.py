@@ -35,6 +35,11 @@ def generate_launch_description():
     eval_pkg = get_package_share_directory('optimus_eval')
     ros_gz_sim_pkg = get_package_share_directory('ros_gz_sim')
 
+    sim_backend_arg = DeclareLaunchArgument(
+        'sim_backend',
+        default_value='gazebo',
+        description='Simulation backend (gazebo | mujoco)',
+    )
     task_arg = DeclareLaunchArgument(
         'task',
         default_value='1',
@@ -67,11 +72,19 @@ def generate_launch_description():
     spawn_yaw_arg = DeclareLaunchArgument(
         'spawn_yaw', default_value='0.0', description='Initial spawn yaw in world [rad]')
 
+    sim_backend = LaunchConfiguration('sim_backend')
     task = LaunchConfiguration('task')
     headless = LaunchConfiguration('headless')
     use_sim_time = LaunchConfiguration('use_sim_time')
     enable_evaluator = LaunchConfiguration('enable_evaluator')
     enable_hud = LaunchConfiguration('enable_hud')
+
+    gazebo_condition = IfCondition(
+        PythonExpression(["'", sim_backend, "'.strip().lower() == 'gazebo'"])
+    )
+    mujoco_condition = IfCondition(
+        PythonExpression(["'", sim_backend, "'.strip().lower() == 'mujoco'"])
+    )
 
     world_file = PathJoinSubstitution([
         sim_pkg,
@@ -103,6 +116,7 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(
             os.path.join(ros_gz_sim_pkg, 'launch', 'gz_sim.launch.py')
         ),
+        condition=gazebo_condition,
         launch_arguments={
             'gz_args': gz_args,
             'on_exit_shutdown': 'true',
@@ -114,6 +128,7 @@ def generate_launch_description():
         executable='create',
         name='spawn_optimus',
         output='screen',
+        condition=gazebo_condition,
         arguments=[
             '-name', 'optimus',
             '-topic', '/robot_description',
@@ -130,6 +145,7 @@ def generate_launch_description():
         executable='parameter_bridge',
         name='ros_gz_parameter_bridge',
         output='screen',
+        condition=gazebo_condition,
         parameters=[{
             'config_file': bridge_config,
             'use_sim_time': use_sim_time,
@@ -141,6 +157,7 @@ def generate_launch_description():
         executable='image_bridge',
         name='ros_gz_image_bridge',
         output='screen',
+        condition=gazebo_condition,
         arguments=['/camera/image', '/camera/depth_image'],
         parameters=[{
             'qos': 'sensor_data',
@@ -157,6 +174,22 @@ def generate_launch_description():
                 '/camera/depth/image_raw/compressedDepth',
             ),
         ],
+    )
+
+    mujoco_sim_node = Node(
+        package='optimus_simulation',
+        executable='mujoco_sim_node',
+        name='mujoco_sim_node',
+        output='screen',
+        condition=mujoco_condition,
+        parameters=[{
+            'task': PythonExpression(['int(', task, ')']),
+            'headless': PythonExpression(["'", headless, "'.lower() == 'true'"]),
+            'spawn_x': PythonExpression(['float(', LaunchConfiguration('spawn_x'), ')']),
+            'spawn_y': PythonExpression(['float(', LaunchConfiguration('spawn_y'), ')']),
+            'spawn_yaw': PythonExpression(['float(', LaunchConfiguration('spawn_yaw'), ')']),
+            'use_sim_time': False,
+        }],
     )
 
     twist_mux_node = Node(
@@ -212,6 +245,7 @@ def generate_launch_description():
     )
 
     return LaunchDescription([
+        sim_backend_arg,
         task_arg,
         headless_arg,
         use_sim_time_arg,
@@ -225,6 +259,7 @@ def generate_launch_description():
         spawn_robot_node,
         parameter_bridge_node,
         image_bridge_node,
+        mujoco_sim_node,
         twist_mux_node,
         evaluator_node,
         hud_node,

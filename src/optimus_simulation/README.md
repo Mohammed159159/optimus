@@ -1,23 +1,28 @@
 # `optimus_simulation`
 
-Gazebo Fortress (`ign` / `ros_gz`) simulation environment, `ros_gz` bridges, `twist_mux` command arbitration, and dev-only mock harnesses for the **Optimus** ROS 2 Humble AMR stack, following [`docs/design/v2/simulation_and_workspace.md`](../../docs/design/v2/simulation_and_workspace.md) and [`docs/design/v2/parallel_workflow.md`](../../docs/design/v2/parallel_workflow.md).
+Gazebo Fortress (`ign` / `ros_gz`) and MuJoCo (`sim_backend:=mujoco`) simulation environments, `ros_gz` bridges, `twist_mux` command arbitration, and dev-only mock harnesses for the **Optimus** ROS 2 Humble AMR stack, following [`docs/design/v2/simulation_and_workspace.md`](../../docs/design/v2/simulation_and_workspace.md) and [`docs/design/v2/parallel_workflow.md`](../../docs/design/v2/parallel_workflow.md).
 
 ---
 
 ## 1. Launch & Architecture (`launch/sim.launch.py`)
 
-`sim.launch.py` starts the Gazebo Fortress server/GUI, spawns the `optimus` robot from `/robot_description` (`optimus_description/launch/description.launch.py`), bridges sensors and `/clock`, arbitrates velocity commands via `twist_mux`, and optionally launches `sim_evaluator_node` and `sim_hud_node` from `optimus_eval`.
+`sim.launch.py` launches the selected physics/rendering backend (`sim_backend:=gazebo` by default, or `sim_backend:=mujoco`), spawns `optimus` from `optimus_description`, exposes identical ROS 2 sensor/odometry/control topics, arbitrates velocity commands via `twist_mux`, and optionally launches `sim_evaluator_node` and `sim_hud_node` from `optimus_eval`.
 
 ```bash
+# Gazebo Fortress (default)
 ros2 launch optimus_simulation sim.launch.py task:=2 headless:=false
+
+# MuJoCo backend (requires ./scripts/setup_mujoco_env.sh)
+ros2 launch optimus_simulation sim.launch.py task:=2 sim_backend:=mujoco headless:=false
 ```
 
 ### Launch Arguments
 
 | Argument | Default | Description |
 |---|---|---|
+| `sim_backend` | `gazebo` | Simulation backend (`gazebo` = Gazebo Fortress + `ros_gz`, `mujoco` = `mujoco_sim_node`) |
 | `task` | `1` | Competition task world (`1` = single lane, `2` = two-lane with obstacles) |
-| `headless` | `false` | Run Gazebo Fortress server headless (`-r -s`) without GUI |
+| `headless` | `false` | Run simulator headless without GUI (`-r -s` in Gazebo; offscreen `MUJOCO_GL` in MuJoCo) |
 | `use_sim_time` | `true` | Use simulation `/clock` time across all nodes |
 | `enable_evaluator` | `true` | Run ground-truth `sim_evaluator_node` from `optimus_eval` |
 | `enable_hud` | `true` | Launch PyQt5 `sim_hud_node` scoreboard (automatically disabled when `headless:=true`) |
@@ -25,24 +30,24 @@ ros2 launch optimus_simulation sim.launch.py task:=2 headless:=false
 | `spawn_y` | `0.0` | Initial spawn Y in world [m] |
 | `spawn_yaw` | `0.0` | Initial spawn yaw in world [rad] |
 
-*(Note: `spawn_robot_node` spawns `optimus` at `z = 0.01` m.)*
+*(Note: `spawn_robot_node` spawns `optimus` at `z = 0.01` m in Gazebo.)*
 
 ---
 
-## 2. Gazebo Fortress Worlds (`worlds/`)
+## 2. Simulation Worlds (`worlds/`)
 
-Both worlds use a `1 ms` physics step (`max_step_size: 0.001`, `real_time_factor: 1.0`), OGRE2 (`ogre2`) rendering, and the required Gazebo Fortress system plugins (`Physics`, `UserCommands`, `SceneBroadcaster`, `Imu`, `Sensors`). Both follow REP-103 (`+x` forward, `+y` left) with the robot starting at `(x=0.0, y=0.0, yaw=0.0)`:
+Both backends use a `1 ms` physics step (`0.001 s`), `real_time_factor: 1.0`, REP-103 coordinates (`+x` forward, `+y` left), and identical track/obstacle layouts starting at `(x=0.0, y=0.0, yaw=0.0)`:
 
-| World File | Task | Track & Obstacle Layout |
-|---|---|---|
-| [`worlds/task1_world.sdf`](worlds/task1_world.sdf) | Task 1 | Single-lane track (`task1_lane_tapes`): centerline `y = 0.0 m`, `40 cm` wide, `x = -0.5..10.5 m` |
-| [`worlds/task2_world.sdf`](worlds/task2_world.sdf) | Task 2 | Two-lane track (`task2_lane_tapes`): right lane `y = 0.0 m`, left lane `y = +0.40 m`, `x = -0.5..10.5 m`, with obstacles in right and left lanes |
+| Gazebo SDF (`sim_backend:=gazebo`) | MuJoCo MJCF (`sim_backend:=mujoco`) | Task | Track & Obstacle Layout |
+|---|---|---|---|
+| [`worlds/task1_world.sdf`](worlds/task1_world.sdf) | [`worlds/mujoco/task1_world.xml`](worlds/mujoco/task1_world.xml) | Task 1 | Single-lane track (`task1_lane_tapes`): centerline `y = 0.0 m`, `40 cm` wide, `x = -0.5..10.5 m` |
+| [`worlds/task2_world.sdf`](worlds/task2_world.sdf) | [`worlds/mujoco/task2_world.xml`](worlds/mujoco/task2_world.xml) | Task 2 | Two-lane track (`task2_lane_tapes`): right lane `y = 0.0 m`, left lane `y = +0.40 m`, `x = -0.5..10.5 m`, with obstacles in right (`x = 4.0, y = 0.0`) and left (`x = 8.0, y = 0.40`) lanes |
 
 ---
 
-## 3. Bridges (`ros_gz_bridge` & `ros_gz_image`)
+## 3. Gazebo Bridges (`ros_gz_bridge` & `ros_gz_image`)
 
-Bridging is split into two nodes so `/clock` and `/cmd_vel` never experience image-serialization jitter:
+When `sim_backend:=gazebo`, bridging is split into two nodes so `/clock` and `/cmd_vel` never experience image-serialization jitter:
 
 1. **`ros_gz_parameter_bridge`** ([`config/bridge_config.yaml`](config/bridge_config.yaml)) — bridges scalar/odometry/IMU/metadata topics using native `ignition.msgs.*` types:
 
@@ -64,7 +69,18 @@ Bridging is split into two nodes so `/clock` and `/cmd_vel` never experience ima
 
 ---
 
-## 4. Velocity Arbitration (`twist_mux`)
+## 4. MuJoCo Backend (`mujoco_sim_core.py` & `mujoco_sim_node`)
+
+When `sim_backend:=mujoco`, `sim.launch.py` replaces Gazebo and the `ros_gz` bridges with `mujoco_sim_node` while keeping `robot_state_publisher`, `twist_mux`, `sim_evaluator_node`, and `sim_hud_node` unchanged:
+
+- **Core/ROS 2 split:** Pure-Python [`mujoco_sim_core.py`](scripts/mujoco_sim_core.py) (zero ROS 2 imports; L1 unit-testable) attaches `optimus_description/mjcf/optimus.xml` into `worlds/mujoco/task{1,2}_world.xml` via `mujoco.MjSpec`, computes differential-drive wheel targets from `(v, ω)`, steps physics (`1 ms`), integrates RK2 wheel odometry, synthesizes noisy IMU data, and renders `640×480` RGB (`rgb8`) and metric depth (`32FC1`, `0.10–10.0 m`) frames.
+- **ROS 2 interface parity:** [`mujoco_sim_node`](scripts/mujoco_sim_node.py) runs a single GL-owning simulation thread publishing `/clock`, `/wheel/odom` (`50 Hz`), `/ground_truth/odom` (`50 Hz`), `/joint_states` (`50 Hz`), `/imu/data` (`100 Hz`), `/camera/image_raw`, `/camera/depth/image_raw`, and `/camera/camera_info` (`30 Hz`), while subscribing to `/cmd_vel`. Like Gazebo, it **never** publishes `/tf`.
+- **Pose reset service:** Serves `/sim/reset_pose` (`std_srvs/srv/Trigger`) to reset `qpos`/`qvel` and odometry back to `(spawn_x, spawn_y, spawn_yaw)` in-memory via `mj_forward`.
+- **Headless vs. GUI OpenGL:** Headed runs (`headless:=false`) open `mujoco.viewer.launch_passive`; headless runs (`headless:=true`) default to `MUJOCO_GL=egl` with automatic `osmesa` fallback when EGL is unavailable.
+
+---
+
+## 5. Velocity Arbitration (`twist_mux`)
 
 `twist_mux` ([`config/twist_mux.yaml`](config/twist_mux.yaml)) arbitrates all velocity inputs and outputs the winning command on `/cmd_vel`:
 
@@ -76,7 +92,7 @@ Bridging is split into two nodes so `/clock` and `/cmd_vel` never experience ima
 
 ---
 
-## 5. Dev-Only Mock & Verifier Nodes (`scripts/`)
+## 6. Dev-Only Mock & Verifier Nodes (`scripts/`)
 
 > **Dev-only guardrail:** These nodes exist solely to unblock parallel `dev_mode` development and automated L3 Gazebo benches in [`sim_bringup.launch.py`](../optimus_bringup/launch/sim_bringup.launch.py). They are **never** launched in `dev_mode:=disabled` or deployed on physical hardware.
 

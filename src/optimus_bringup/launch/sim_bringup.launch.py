@@ -37,10 +37,11 @@ VALID_DEV_MODES = (
 )
 
 VALID_PROFILES = ('safe', 'fast', 'turbo')
+VALID_SIM_BACKENDS = ('gazebo', 'mujoco')
 
 
 def _launch_setup(context, *_args, **_kwargs):
-    """Validate dev_mode/profile and assemble the matching simulation sub-tree."""
+    """Validate dev_mode/profile/sim_backend and assemble the simulation sub-tree."""
     dev_mode = LaunchConfiguration('dev_mode').perform(context).strip()
     if dev_mode not in VALID_DEV_MODES:
         raise RuntimeError(
@@ -53,6 +54,13 @@ def _launch_setup(context, *_args, **_kwargs):
         raise RuntimeError(
             f"Invalid profile: '{profile}'. "
             f"Valid options: {', '.join(VALID_PROFILES)}"
+        )
+
+    sim_backend = LaunchConfiguration('sim_backend').perform(context).strip()
+    if sim_backend not in VALID_SIM_BACKENDS:
+        raise RuntimeError(
+            f"Invalid sim_backend: '{sim_backend}'. "
+            f"Valid options: {', '.join(VALID_SIM_BACKENDS)}"
         )
 
     bringup_pkg = get_package_share_directory('optimus_bringup')
@@ -72,6 +80,7 @@ def _launch_setup(context, *_args, **_kwargs):
         PythonLaunchDescriptionSource(os.path.join(sim_pkg, 'launch', 'sim.launch.py')),
         launch_arguments={
             'task': task,
+            'sim_backend': sim_backend,
             'headless': LaunchConfiguration('headless'),
             'enable_hud': LaunchConfiguration('enable_hud'),
             'enable_evaluator': LaunchConfiguration('enable_evaluator'),
@@ -223,6 +232,7 @@ def _launch_setup(context, *_args, **_kwargs):
         output='screen',
         parameters=[{
             'sim_mode': True,
+            'sim_backend': sim_backend,
             'manage_estop': not (
                 dev_mode == 'estimation_only'
                 or (dev_mode == 'planning_only' and mock_controller_bool)
@@ -353,6 +363,10 @@ def generate_launch_description():
             description='Speed profile preset (safe | fast | turbo)',
         ),
         DeclareLaunchArgument(
+            'sim_backend', default_value='gazebo',
+            description='Simulation backend (gazebo | mujoco)',
+        ),
+        DeclareLaunchArgument(
             'headless', default_value='false',
             description='Run Gazebo server headless without GUI',
         ),
@@ -362,7 +376,9 @@ def generate_launch_description():
         ),
         DeclareLaunchArgument(
             'rviz_config', default_value='',
-            description='RViz2 config path or filename in optimus_eval/rviz (default: e2e_debug.rviz)',
+            description=(
+                'RViz2 config path or filename in optimus_eval/rviz (default: e2e_debug.rviz)'
+            ),
         ),
         DeclareLaunchArgument(
             'enable_hud', default_value='true',

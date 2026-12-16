@@ -21,7 +21,7 @@ PROFILE="${2:-safe}"
 MODE="unknown"
 
 detect_mode() {
-  if pgrep -f "ign gazebo|gz sim" >/dev/null 2>&1; then
+  if pgrep -f "ign gazebo|gz sim|mujoco_sim_node" >/dev/null 2>&1; then
     MODE="sim"
     return
   fi
@@ -84,16 +84,20 @@ do_reset() {
     echo "[run.sh] /optimus/reset_run not found; running local fallback sequence..."
     call_trigger /mission/stop
     if [[ "${MODE}" == "sim" ]]; then
-      local world_name="task${TASK}_world"
-      local pose_req='name: "optimus", position: {x: 0.0, y: 0.0, z: 0.01}, orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}'
-      if command -v ign >/dev/null 2>&1; then
-        ign service -s "/world/${world_name}/set_pose" \
-          --reqtype ignition.msgs.Pose --reptype ignition.msgs.Boolean \
-          --timeout 1500 --req "${pose_req}" >/dev/null 2>&1 || true
-      elif command -v gz >/dev/null 2>&1; then
-        gz service -s "/world/${world_name}/set_pose" \
-          --reqtype gz.msgs.Pose --reptype gz.msgs.Boolean \
-          --timeout 1500 --req "${pose_req}" >/dev/null 2>&1 || true
+      if timeout 1 ros2 service list 2>/dev/null | grep -qx "/sim/reset_pose"; then
+        call_trigger /sim/reset_pose
+      else
+        local world_name="task${TASK}_world"
+        local pose_req='name: "optimus", position: {x: 0.0, y: 0.0, z: 0.01}, orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}'
+        if command -v ign >/dev/null 2>&1; then
+          ign service -s "/world/${world_name}/set_pose" \
+            --reqtype ignition.msgs.Pose --reptype ignition.msgs.Boolean \
+            --timeout 1500 --req "${pose_req}" >/dev/null 2>&1 || true
+        elif command -v gz >/dev/null 2>&1; then
+          gz service -s "/world/${world_name}/set_pose" \
+            --reqtype gz.msgs.Pose --reptype gz.msgs.Boolean \
+            --timeout 1500 --req "${pose_req}" >/dev/null 2>&1 || true
+        fi
       fi
     fi
     ros2 service call /set_pose robot_localization/srv/SetPose \
