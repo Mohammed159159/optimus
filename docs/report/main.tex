@@ -130,7 +130,7 @@
     \vspace{0.8cm}
     \begin{tabular}{@{}rl@{}}
       \textbf{Repository:} & \url{https://github.com/Mohammed159159/optimus} \textit{(private until Week~15)} \\
-      \textbf{Middleware:} & ROS~2 Humble Hawksbill \,|\, Gazebo Fortress (\texttt{gz-sim}) \\
+      \textbf{Middleware:} & ROS~2 Humble Hawksbill \,|\, Gazebo Fortress (\texttt{gz-sim}) \& MuJoCo (\texttt{sim\_backend:=mujoco}) \\
       \textbf{Verification:} & 102/102 L1 Unit Tests Passing \,|\, Full-Stack L3 Task~1 \& Task~2 Verified \\
     \end{tabular}
 
@@ -349,6 +349,14 @@ Both competition tracks are modeled in \texttt{optimus\_simulation} using Gazebo
 \end{itemize}
 \texttt{ros\_gz\_bridge} bridges \texttt{/clock}, \texttt{/cmd\_vel}, \texttt{/wheel/odom}, \texttt{/imu/data}, \texttt{/camera/camera\_info}, \texttt{/ground\_truth/odom}, and \texttt{/joint\_states}, while \texttt{ros\_gz\_image} bridges RGB and depth images with \texttt{sensor\_data} QoS. All nodes enforce \texttt{use\_sim\_time: true}.
 
+\subsection{Opt-In MuJoCo Backend (\texttt{sim\_backend:=mujoco})}
+To enable fast cross-simulator validation without disturbing the nine-package workspace structure, frozen \texttt{optimus\_interfaces}~v0.2.0 contracts, or default Gazebo workflow (\texttt{sim\_backend:=gazebo}), we integrated \textbf{MuJoCo} as an opt-in backend selected via \texttt{sim\_backend:=mujoco} in \texttt{sim.launch.py} and \texttt{sim\_bringup.launch.py}:
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{MJCF Robot \& World Parity:} \texttt{optimus\_description/mjcf/optimus.xml} mirrors \texttt{optimus.urdf.xacro} with separated \texttt{visual} (\texttt{group=2}) and \texttt{collision} (\texttt{group=3}) geoms, hinge velocity actuators, \texttt{priority="1"} low-friction passive caster contact, \texttt{imu\_site} sensors, and a $15^\circ$-pitched \texttt{rgbd\_camera}. Task~1 and Task~2 scenes (\texttt{worlds/mujoco/task\{1,2\}\_world.xml}) use a \SI{1}{\milli\second} discrete step and calibrated \texttt{<map znear="0.0074"/>} (\SI{0.0999}{\meter} effective near clip) to match Gazebo's \SI{0.10}{\meter} clipping plane.
+  \item \textbf{Decoupled Core \& Real-Time Camera Streaming:} Pure-Python \texttt{mujoco\_sim\_core.py} (zero ROS~2 imports) encapsulates \texttt{MjSpec} composition, differential-drive actuation, RK2 wheel odometry, noisy IMU synthesis, and offscreen \texttt{mujoco.Renderer} RGB/depth rendering. A thin \texttt{rclpy} wrapper (\texttt{mujoco\_sim\_node.py}) runs physics and GL rendering on a single thread, never publishes \texttt{/tf}, serves \texttt{/sim/reset\_pose} for \texttt{supervisor\_node}, \texttt{sim\_hud\_node}, and \texttt{scripts/run.sh}, and uses \texttt{array.array('B')} \texttt{Image.data} packing with a precomputed \texttt{int16} RGB noise pool to sustain $1.000\times$ real-time simulation ($0.948\times$ headless EGL) while streaming $640 \times 480$ RGB and \texttt{32FC1} depth frames.
+  \item \textbf{Opt-In Host Setup:} Developers enable MuJoCo via \texttt{./scripts/setup\_humble\_env.sh --mujoco} or standalone \texttt{./scripts/setup\_mujoco\_env.sh}, which installs \texttt{mujoco>=3.2,<4.0} in user-site Python~3.10 and verifies headless EGL/OSMesa offscreen rendering.
+\end{itemize}
+
 \subsection{Parallel Development via \texttt{dev\_mode} and the L0--L6 Ladder}
 To eliminate integration bottlenecks across eight engineers, \texttt{sim\_bringup.launch.py} provides a fail-fast \texttt{dev\_mode} selector (\Cref{tab:dev_mode}) that injects Gazebo-only mocks from \texttt{optimus\_simulation}, ensuring autonomy packages never import \texttt{/ground\_truth/odom}. Development follows an L0--L6 verification ladder: L0 (design review), L1 (pure-core \texttt{pytest}/\texttt{gtest}), L2 (\texttt{colcon build} smoke tests), L3 (isolated and full-stack Gazebo runs), and L4--L6 (physical hardware commissioning).
 
@@ -454,8 +462,8 @@ The workspace comprises nine modular \texttt{colcon} packages (\Cref{tab:package
     \textbf{Package} & \textbf{Build Type} & \textbf{Responsibility} \\
     \midrule
     \texttt{optimus\_interfaces} & \texttt{ament\_cmake} & Frozen v0.2.0 \texttt{.msg} contracts (7 messages) \\
-    \texttt{optimus\_description} & \texttt{ament\_cmake} & Parameterized URDF/Xacro model and sensor plugins \\
-    \texttt{optimus\_simulation} & \texttt{ament\_cmake} & Task~1/2 SDF worlds, \texttt{ros\_gz} bridges, \texttt{twist\_mux}, \texttt{dev\_mode} mocks \\
+    \texttt{optimus\_description} & \texttt{ament\_cmake} & Parameterized URDF/Xacro, MJCF (\texttt{optimus.xml}), and sensor plugins \\
+    \texttt{optimus\_simulation} & \texttt{ament\_cmake} & Task~1/2 SDF \& MJCF worlds, \texttt{ros\_gz} bridges, \texttt{mujoco\_sim\_node}, \texttt{twist\_mux}, \texttt{dev\_mode} mocks \\
     \texttt{optimus\_estimation} & \texttt{ament\_cmake} & C++17 \texttt{sensor\_covariance\_node}, \texttt{ekf\_rl}, \texttt{wheel\_only} RK2 node \\
     \texttt{optimus\_perception} & \texttt{ament\_python} & Lane detector, depth obstacle detector, \texttt{world\_model\_node} \\
     \texttt{optimus\_planning} & \texttt{ament\_python} & 9-state \texttt{MissionFSM} and quintic/cubic trajectory generators \\
@@ -516,7 +524,7 @@ To measure compliance objectively against the MCT443s rubric, \texttt{sim\_evalu
 \label{sec:results}
 
 \subsection{L1 Pure-Core Unit Verification}
-All 102 pure-algorithm L1 unit tests pass in under \SI{0.3}{\second} without ROS~2 runtime or Gazebo: \texttt{optimus\_estimation} (6/6 GTest), \texttt{optimus\_control} (13/13 GTest), \texttt{optimus\_perception} (28/28 \texttt{pytest}), \texttt{optimus\_planning} (44/44 \texttt{pytest}), and \texttt{optimus\_eval} (11/11 \texttt{pytest}).
+All 102 pure-algorithm L1 unit tests pass in under \SI{0.3}{\second} without ROS~2 runtime or Gazebo: \texttt{optimus\_estimation} (6/6 GTest), \texttt{optimus\_control} (13/13 GTest), \texttt{optimus\_perception} (28/28 \texttt{pytest}), \texttt{optimus\_planning} (44/44 \texttt{pytest}), and \texttt{optimus\_eval} (11/11 \texttt{pytest}). In addition, the MuJoCo backend adds pure-Python core tests in \texttt{optimus\_simulation} (\texttt{test\_mujoco\_sim\_core.py}, 5/5 \texttt{pytest}) and backend reset-routing tests in \texttt{optimus\_bringup} (\texttt{test\_supervisor\_logic.py}, 9/9 \texttt{pytest}).
 
 \subsection{Full-Stack Task~1 and Task~2 Scorecards}
 We executed full-stack (\texttt{dev\_mode:=disabled}, \texttt{ekf\_rl}, \texttt{pure\_pursuit}) closed-loop Gazebo simulations across all three presets (\Cref{tab:scorecards}). Every run achieved \textbf{zero outer-tape touches} and \textbf{zero obstacle collisions}.
@@ -610,6 +618,15 @@ Using MCAP bag recordings analyzed by \texttt{analyze\_estimation.py} (\Cref{tab
   \caption{A/B controller comparison on Task~2 (\texttt{fast}): \texttt{pure\_pursuit} vs.\ curvature-feedforward \texttt{pid}.}
   \label{fig:ctrl_cmp}
 \end{figure}
+
+\subsection{Cross-Simulator Verification (MuJoCo vs.\ Gazebo Fortress)}
+Headless and headed L3 verification benches confirm behavioral and sensor parity when switching from the default Gazebo Fortress backend to \texttt{sim\_backend:=mujoco} without modifying any autonomy node:
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{Planning L3 (\texttt{run\_l3\_planning.sh --task 2 --verify --headless sim\_backend:=mujoco}):} \texttt{L3 VERDICT: PASS} in \SI{21.7}{\second} (vs.\ \SI{21.3}{\second} in Gazebo) with \textbf{0 outer-tape touches}, \textbf{0 collisions}, \SI{0.039}{\meter} min tape clearance, and \SI{0.188}{\meter} min obstacle clearance.
+  \item \textbf{Estimation L3 (\texttt{run\_l3\_estimation.sh --task 2 --verify --headless sim\_backend:=mujoco}):} \texttt{L3 ESTIMATION VERDICT: PASS} over 1{,}106 samples with \SI{0.0118}{\meter} XY RMSE (\SI{0.0287}{\meter} max), \SI{0.0018}{\radian} yaw RMSE, valid TF/covariances, and passing \texttt{/set\_pose} reset.
+  \item \textbf{Perception Parity \& Reset (\texttt{dev\_mode:=perception\_sim}):} \texttt{lane\_detector\_node} reports \texttt{tape\_offsets\_y = [-0.2013, 0.2025]}\,\si{\meter} (\texttt{confidence=1.0}), \texttt{obstacle\_detector\_node} detects Obstacle~1 at \texttt{x\_front = 3.8808}\,\si{\meter} (\texttt{width = 0.2153}\,\si{\meter}, \texttt{height = 0.2527}\,\si{\meter}), and \texttt{/optimus/reset\_run} completes cleanly (\texttt{mujoco\_reset:ok}).
+  \item \textbf{Real-Time Performance:} Live \texttt{/clock} advances at $1.000\times$ real time headed (\SI{3.000}{\second} sim in \SI{3.000}{\second} wall, 301 samples) and $0.948\times$ headless EGL (\SI{2.850}{\second} sim in \SI{3.008}{\second} wall, 286 samples) with both RGB and depth perception streams active.
+\end{itemize}
 
 % ============================================================================
 % 11. Discussion, Conclusions & Future Work
