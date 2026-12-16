@@ -48,6 +48,7 @@ Because `optimus_interfaces` (`v0.2.0`) is frozen, each sub-team works in parall
 - Wire `profile:=safe|fast|turbo` YAML overrides into planning & control inside `sim_bringup.launch.py` and add a default RViz2 bringup config.
 - **TODO (`optimus_eval` HUD & `scripts/run.sh`):** Add runtime task switching (`1 <-> 2`) from the PyQt5 HUD and `scripts/run.sh` (cleanly tearing down and relaunching `sim_bringup.launch.py` / `hw_bringup.launch.py` while preserving launch args and keeping sim/hardware in sync).
 - On **Integration Day**, launch the full real stack (`dev_mode:=disabled`), run `./scripts/run.sh`, and tune speed presets against `optimus_eval`.
+- **Implemented & Verified (`optimus_description`, `optimus_simulation`, `optimus_bringup`, `feat/simulation-mujoco`):** Opt-in MuJoCo simulation backend (`sim_backend:=mujoco`) alongside Gazebo Fortress — see [`simulation/MUJOCO_INTEGRATION_PLAN.md`](simulation/MUJOCO_INTEGRATION_PLAN.md).
 
 ### 5. Milestone 2 (Hardware) & Deferred Deliverables
 Tracked in [`docs/design/v2/hardware_and_deferred.md`](../design/v2/hardware_and_deferred.md):

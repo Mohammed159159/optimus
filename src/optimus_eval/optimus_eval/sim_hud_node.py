@@ -99,6 +99,7 @@ class SimHudNode(Node):
 
         self._reset_client = self.create_client(Trigger, '/eval/reset')
         self._supervisor_reset_client = self.create_client(Trigger, '/optimus/reset_run')
+        self._sim_reset_client = self.create_client(Trigger, '/sim/reset_pose')
         self._start_client = self.create_client(Trigger, '/mission/start')
         self._stop_client = self.create_client(Trigger, '/mission/stop')
         self._param_clients = {
@@ -213,7 +214,26 @@ class SimHudNode(Node):
             self._resetting = False
 
     def _teleport_to_start(self) -> None:
-        """Call Gazebo Fortress set_pose service asynchronously to snap robot to start."""
+        """Reset pose via /sim/reset_pose (MuJoCo) or Gazebo Fortress set_pose CLI."""
+        if self._sim_reset_client.wait_for_service(timeout_sec=0.2):
+            future = self._sim_reset_client.call_async(Trigger.Request())
+            deadline = time.monotonic() + 1.5
+            while not future.done() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            if not future.done():
+                self.get_logger().warn('/sim/reset_pose timed out.')
+            else:
+                exc = future.exception()
+                if exc is not None:
+                    self.get_logger().warn(f'/sim/reset_pose failed: {exc}')
+                else:
+                    res = future.result()
+                    if res is not None and not res.success:
+                        self.get_logger().warn(
+                            f'/sim/reset_pose returned failure: {res.message}'
+                        )
+            return
+
         world_name = f'task{self.task}_world'
         qz = math.sin(0.5 * self.spawn_yaw)
         qw = math.cos(0.5 * self.spawn_yaw)

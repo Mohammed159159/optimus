@@ -11,6 +11,7 @@ install(DIRECTORY
   config
   urdf
   launch
+  mjcf
   DESTINATION share/${PROJECT_NAME}
 )
 

@@ -26,6 +26,7 @@ from optimus_bringup.supervisor_node import (
     build_gazebo_teleport_command,
     make_set_pose_request,
     next_estop_state,
+    select_sim_reset_backend,
 )
 from optimus_interfaces.msg import MissionStatus
 
@@ -74,10 +75,27 @@ def test_build_gazebo_teleport_command_none_without_cli() -> None:
 
 
 def test_make_set_pose_request() -> None:
-    """SetPose request uses odom frame and yaw quaternion."""
+    """Create a SetPose request using odom frame and yaw quaternion."""
     req = make_set_pose_request(1.5, -0.2, math.pi / 2.0)
     assert req.pose.header.frame_id == 'odom'
     assert req.pose.pose.pose.position.x == 1.5
     assert req.pose.pose.pose.position.y == -0.2
     assert math.isclose(req.pose.pose.pose.orientation.z, math.sin(math.pi / 4.0), rel_tol=1e-6)
     assert math.isclose(req.pose.pose.pose.orientation.w, math.cos(math.pi / 4.0), rel_tol=1e-6)
+
+
+def test_select_sim_reset_backend_mujoco_param() -> None:
+    """Returns 'mujoco' whenever sim_backend is configured as 'mujoco'."""
+    assert select_sim_reset_backend('mujoco', False) == 'mujoco'
+    assert select_sim_reset_backend('mujoco', True) == 'mujoco'
+
+
+def test_select_sim_reset_backend_service_ready_fallback() -> None:
+    """Returns 'mujoco' if /sim/reset_pose is ready even with gazebo param."""
+    assert select_sim_reset_backend('gazebo', True) == 'mujoco'
+
+
+def test_select_sim_reset_backend_gazebo_default() -> None:
+    """Returns 'gazebo' when sim_backend is not 'mujoco' and service is not ready."""
+    assert select_sim_reset_backend('gazebo', False) == 'gazebo'
+    assert select_sim_reset_backend('', False) == 'gazebo'

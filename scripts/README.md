@@ -1,6 +1,6 @@
 # `scripts/`
 
-Operator, environment-setup, rosbag, and L3 Gazebo verification scripts for the **Optimus** ROS 2 Humble workspace.
+Operator, environment-setup, rosbag, and L3 simulation verification scripts (Gazebo Fortress & MuJoCo) for the **Optimus** ROS 2 Humble workspace.
 
 See [`docs/system.md`](../docs/system.md) and the v2 design specs:
 - [`docs/design/v2/operator_workflow.md`](../docs/design/v2/operator_workflow.md) — `run.sh`, `rviz.sh`, & live profile switching
@@ -13,12 +13,13 @@ See [`docs/system.md`](../docs/system.md) and the v2 design specs:
 
 | Script | Purpose | When to Use |
 |---|---|---|
-| [`setup_humble_env.sh`](./setup_humble_env.sh) | Install ROS 2 Humble apt packages & `rosdep` dependencies | Fresh machine / container setup before `colcon build` |
-| [`run.sh`](./run.sh) | Interactive operator console (`start`, `stop`, `reset`, `profile`, `rviz`) | Driving Task 1/2 runs in Gazebo or on hardware |
+| [`setup_humble_env.sh`](./setup_humble_env.sh) | Install ROS 2 Humble apt packages & `rosdep` dependencies (optional `--mujoco`) | Fresh machine / container setup before `colcon build` |
+| [`setup_mujoco_env.sh`](./setup_mujoco_env.sh) | Install OpenGL libs + user-site `mujoco>=3.2,<4.0` and verify offscreen rendering | Standalone MuJoCo setup on an existing ROS 2 Humble machine |
+| [`run.sh`](./run.sh) | Interactive operator console (`start`, `stop`, `reset`, `profile`, `rviz`) | Driving Task 1/2 runs in simulation (Gazebo or MuJoCo) or on hardware |
 | [`rviz.sh`](./rviz.sh) | Launch an `optimus_eval/rviz/*.rviz` layout with auto `use_sim_time` | Inspecting simulation or hardware topics in RViz2 |
 | [`run_l3_estimation.sh`](./run_l3_estimation.sh) | One-command Estimation L3 bench (`ekf_rl` / `wheel_only`) | Testing or CI-verifying `optimus_estimation` |
 | [`run_l3_planning.sh`](./run_l3_planning.sh) | One-command Planning L3 bench (`planning_only`) | Testing or CI-verifying `optimus_planning` FSM & planner |
-| [`run_l3_control.sh`](./run_l3_control.sh) | One-command Control L3 bench (`control_only`) | Testing `optimus_control` controllers in Gazebo |
+| [`run_l3_control.sh`](./run_l3_control.sh) | One-command Control L3 bench (`control_only`) | Testing `optimus_control` controllers in simulation |
 | [`record_bag.sh`](./record_bag.sh) | Record an MCAP rosbag2 (camera, depth, IMU, TF, eval) | Capturing runs for `dev_mode:=perception_bag` replay |
 | [`replay_bag.sh`](./replay_bag.sh) | Replay an MCAP rosbag2 with `--clock` | Offline Perception / World Model tuning |
 
@@ -27,10 +28,22 @@ See [`docs/system.md`](../docs/system.md) and the v2 design specs:
 ## 2. Environment Setup
 
 ### `setup_humble_env.sh`
-Installs all required ROS 2 Humble system packages (`ros-humble-ros-gz`, `ros-humble-robot-localization`, `ros-humble-depthimage-to-laserscan`, `ros-humble-twist-mux`, `ros-humble-rmw-cyclonedds-cpp`, `ros-humble-rosbag2-storage-mcap`, `ros-humble-xacro`, `ros-humble-cv-bridge`, `ros-humble-plotjuggler-ros`, `python3-pytest`) and runs `rosdep update` + `rosdep install --from-paths src --ignore-src -r -y`.
+Installs all required ROS 2 Humble system packages (`ros-humble-ros-gz`, `ros-humble-robot-localization`, `ros-humble-depthimage-to-laserscan`, `ros-humble-twist-mux`, `ros-humble-rmw-cyclonedds-cpp`, `ros-humble-rosbag2-storage-mcap`, `ros-humble-xacro`, `ros-humble-cv-bridge`, `ros-humble-plotjuggler-ros`, `python3-pytest`) and runs `rosdep update` + `rosdep install --from-paths src --ignore-src -r -y`. Pass `--mujoco` to also run [`setup_mujoco_env.sh`](./setup_mujoco_env.sh) afterward:
 
 ```bash
-./scripts/setup_humble_env.sh
+./scripts/setup_humble_env.sh           # Default: ROS 2 Humble + Gazebo Fortress
+./scripts/setup_humble_env.sh --mujoco  # Also install optional MuJoCo dependencies
+```
+
+### `setup_mujoco_env.sh`
+Standalone setup script for enabling `sim_backend:=mujoco` on an already-configured ROS 2 Humble (Ubuntu 22.04 / Python 3.10) machine:
+
+- Installs missing OpenGL libraries (`libegl1`, `libgl1`, `libglfw3`, plus `libosmesa6` when `OPTIMUS_MUJOCO_APT=1`) via `apt`.
+- Installs `mujoco>=3.2,<4.0` into user-site Python 3.10 (`python3 -m pip install --user --upgrade "mujoco>=3.2,<4.0"`) so `ros2 launch` imports it natively without a virtualenv wrapper.
+- Runs an offscreen `mujoco.Renderer` smoke test (`MUJOCO_GL=egl`, falling back to `osmesa`).
+
+```bash
+./scripts/setup_mujoco_env.sh
 ```
 
 ---
@@ -38,7 +51,7 @@ Installs all required ROS 2 Humble system packages (`ros-humble-ros-gz`, `ros-hu
 ## 3. Operator & Visualization Scripts
 
 ### `run.sh`
-Interactive terminal operator console that auto-detects active mode (`sim` via Gazebo/`/clock`, `hardware` via `hw_bringup.launch.py`/`/mission/status`, or `offline`) and task (`1` or `2` from `/mission/status`).
+Interactive terminal operator console that auto-detects active mode (`sim` via Gazebo/`mujoco_sim_node`/`/clock`, `hardware` via `hw_bringup.launch.py`/`/mission/status`, or `offline`) and task (`1` or `2` from `/mission/status`).
 
 ```bash
 ./scripts/run.sh [TASK] [PROFILE]   # defaults: TASK=auto-detect (fallback 1), PROFILE=safe
@@ -47,7 +60,7 @@ Interactive terminal operator console that auto-detects active mode (`sim` via G
 **Keybindings:**
 - `[s]` **Start** — calls `/mission/start` (`std_srvs/srv/Trigger`)
 - `[x]` **Stop** — calls `/mission/stop` (zero velocity; engages E-stop in sim)
-- `[r]` **Reset / Next Run** — calls `/optimus/reset_run` (or local fallback: `/mission/stop`, Gazebo `set_pose`, `/set_pose`, `/world_model/reset`, `/eval/reset`, `/mission/reset`)
+- `[r]` **Reset / Next Run** — calls `/optimus/reset_run` (or local fallback: `/mission/stop`, `/sim/reset_pose` when running MuJoCo or `ign`/`gz` `set_pose` for Gazebo, `/set_pose`, `/world_model/reset`, `/eval/reset`, `/mission/reset`)
 - `[p]` **Switch Profile** — loads `src/optimus_bringup/config/profiles/{safe,fast,turbo}.yaml` onto `/behavior_planner_node` and `/motion_controller_node`
 - `[v]` **Open RViz2 layout** — picks from `rviz.sh --list` and launches in background (`log/rviz_<layout>.log`)
 - `[d]` **Re-detect mode & task**
@@ -66,9 +79,9 @@ Launches any `.rviz` layout from `src/optimus_eval/rviz/` (or installed `optimus
 
 ---
 
-## 4. L3 Gazebo Verification Benches
+## 4. L3 Simulation Verification Benches
 
-Each `run_l3_*.sh` script launches `optimus_bringup/sim_bringup.launch.py` in an isolated `dev_mode` so one subsystem can be tested against deterministic mocks.
+Each `run_l3_*.sh` script launches `optimus_bringup/sim_bringup.launch.py` in an isolated `dev_mode` so one subsystem can be tested against deterministic mocks. Gazebo Fortress (`sim_backend:=gazebo`) is the default; append `sim_backend:=mujoco` to any `run_l3_*.sh` command to run the same bench on MuJoCo.
 
 ### `run_l3_estimation.sh`
 Tests `optimus_estimation` (`ekf_rl` or `wheel_only`) against `mock_trajectory_node` + `mock_controller_node` (`dev_mode:=estimation_only`, `auto_start:=true`, `trace:=true`).
@@ -77,13 +90,14 @@ Tests `optimus_estimation` (`ekf_rl` or `wheel_only`) against `mock_trajectory_n
 |---|---|---|
 | `--task` | `1` \| `2` *(default `2`)* | Task world |
 | `--estimator` | `ekf_rl` *(default)* \| `wheel_only` | Estimation backend (`custom_ekf` is deferred) |
-| `--headless` | flag *(default `false`)* | Run Gazebo headless |
+| `--headless` | flag *(default `false`)* | Run simulator headless |
 | `--hud` | flag *(default `false`)* | Launch `sim_hud_node` |
 | `--verify` | flag *(default `false`)* | CI mode: isolates `ROS_LOCALHOST_ONLY=1` & `ROS_DOMAIN_ID=47`, waits for `L3 ESTIMATION VERDICT: PASS`, exits `0`/`1` |
-| *extra args* | e.g. `use_sim_time:=true` | Forwarded to `sim_bringup.launch.py` |
+| *extra args* | e.g. `sim_backend:=mujoco`, `use_sim_time:=true` | Forwarded to `sim_bringup.launch.py` |
 
 ```bash
 ./scripts/run_l3_estimation.sh --task 2 --estimator ekf_rl --verify --headless
+./scripts/run_l3_estimation.sh --task 2 --estimator ekf_rl --verify --headless sim_backend:=mujoco
 ```
 
 ### `run_l3_planning.sh`
@@ -92,13 +106,14 @@ Tests `optimus_planning` against `mock_environment_node`, `gt_odom_shim_node`, a
 | Flag | Values / Default | Description |
 |---|---|---|
 | `--task` | `1` \| `2` *(default `2`)* | Task 1 (`READY -> FOLLOW_RIGHT -> FINISH`) or Task 2 (full lane-switch sequence) |
-| `--headless` | flag *(default `false`)* | Run Gazebo headless |
+| `--headless` | flag *(default `false`)* | Run simulator headless |
 | `--hud` | flag *(default `false`)* | Launch `sim_hud_node` |
 | `--verify` | flag *(default `false`)* | CI mode: clears stale `/dev/shm/fastrtps_*`, waits up to 150 s for `L3 VERDICT: PASS`, exits `0`/`1` |
-| *extra args* | e.g. `odom_source:=ekf` | Forwarded to `sim_bringup.launch.py` |
+| *extra args* | e.g. `sim_backend:=mujoco`, `odom_source:=ekf` | Forwarded to `sim_bringup.launch.py` |
 
 ```bash
 ./scripts/run_l3_planning.sh --task 2 --verify --headless
+./scripts/run_l3_planning.sh --task 2 --verify --headless sim_backend:=mujoco
 ```
 
 ### `run_l3_control.sh`
@@ -109,12 +124,13 @@ Tests `optimus_control` (`motion_controller_node`) against `mock_trajectory_node
 | `--task` | `1` \| `2` *(default `2`)* | Task world |
 | `--controller` | `pid` \| `stanley` \| `pure_pursuit` *(default)* \| `mpc` | Controller algorithm under test |
 | `--odom` | `ground_truth` *(default)* \| `ekf` | Odometry source (`odom_source:=`) |
-| `--headless` | flag *(default `false`)* | Run Gazebo headless |
+| `--headless` | flag *(default `false`)* | Run simulator headless |
 | `--no-hud` | flag *(HUD enabled by default)* | Disable `sim_hud_node` |
-| *extra args* | any `key:=value` | Forwarded to `sim_bringup.launch.py` |
+| *extra args* | any `key:=value` (e.g. `sim_backend:=mujoco`) | Forwarded to `sim_bringup.launch.py` |
 
 ```bash
 ./scripts/run_l3_control.sh --task 2 --controller pure_pursuit
+./scripts/run_l3_control.sh --task 2 --controller pure_pursuit sim_backend:=mujoco
 # In a second terminal: ./scripts/run.sh 2
 ```
 

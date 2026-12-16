@@ -1,6 +1,6 @@
 # `optimus_description`
 
-Parameterized URDF/Xacro robot description, shared geometry baseline, and Gazebo Fortress (`ignition-gazebo-*`) sensor/drive plugins for the **Optimus** ROS 2 Humble AMR stack, following [`docs/system.md`](../../docs/system.md) and [`docs/design/v2/simulation_and_workspace.md`](../../docs/design/v2/simulation_and_workspace.md#2-configurable-robot-geometry-baseline-optimus_description).
+Parameterized URDF/Xacro robot description, MuJoCo MJCF model, shared geometry baseline, and Gazebo Fortress (`ignition-gazebo-*`) sensor/drive plugins for the **Optimus** ROS 2 Humble AMR stack, following [`docs/system.md`](../../docs/system.md) and [`docs/design/v2/simulation_and_workspace.md`](../../docs/design/v2/simulation_and_workspace.md#2-configurable-robot-geometry-baseline-optimus_description).
 
 ---
 
@@ -11,9 +11,10 @@ Parameterized URDF/Xacro robot description, shared geometry baseline, and Gazebo
 | [`urdf/optimus.urdf.xacro`](urdf/optimus.urdf.xacro) | Parameterized differential-drive robot URDF (chassis, wheels, caster, IMU, RGB-D camera, optical frame) |
 | [`urdf/inertial_macros.xacro`](urdf/inertial_macros.xacro) | Standard positive-inertia Xacro macros (`inertial_box`, `inertial_cylinder`, `inertial_sphere`) in REP-103 units |
 | [`urdf/optimus_gazebo.xacro`](urdf/optimus_gazebo.xacro) | Surface friction tags and Gazebo Fortress plugins (`DiffDrive`, `OdometryPublisher`, `JointStatePublisher`, `rgbd_camera`, `imu`) |
+| [`mjcf/optimus.xml`](mjcf/optimus.xml) | Standalone MuJoCo MJCF robot asset mirroring `optimus.urdf.xacro` for `sim_backend:=mujoco` |
 | [`config/robot_params.yaml`](config/robot_params.yaml) | Baseline geometry & `safety_margin` shared across description and downstream control/planning |
 | [`launch/description.launch.py`](launch/description.launch.py) | Expands `optimus.urdf.xacro` via `xacro` and launches `robot_state_publisher` |
-| [`CMakeLists.txt`](CMakeLists.txt) / [`package.xml`](package.xml) | `ament_cmake` package installing `config/`, `urdf/`, and `launch/` |
+| [`CMakeLists.txt`](CMakeLists.txt) / [`package.xml`](package.xml) | `ament_cmake` package installing `config/`, `urdf/`, `mjcf/`, and `launch/` |
 
 ---
 
@@ -75,7 +76,20 @@ All physical dimensions are externalized in [`config/robot_params.yaml`](config/
 
 ---
 
-## 5. Build, Launch & Verify
+## 5. MuJoCo MJCF Model (`mjcf/optimus.xml`)
+
+[`mjcf/optimus.xml`](mjcf/optimus.xml) is a standalone, reusable robot asset (no floor, lights, or root `<freejoint/>`) attached into Task 1/2 worlds by `optimus_simulation` (`mujoco.MjSpec`) when `sim_backend:=mujoco`. It mirrors [`urdf/optimus.urdf.xacro`](urdf/optimus.urdf.xacro) and [`config/robot_params.yaml`](config/robot_params.yaml):
+
+- **Conventions & inertial parity:** REP-103 orientation (`+X` forward, `+Y` left, `+Z` up; `<compiler angle="radian"/>`) with explicit `<inertial>` masses matching the URDF (`2.2 kg` chassis, `0.25 kg` per drive wheel, `0.10 kg` caster, `0.02 kg` IMU, `0.08 kg` camera).
+- **Visual / collision separation:** Non-colliding `class="visual"` geoms (`group="2"`, `contype="0"`, `conaffinity="0"`) are separated from `class="collision"` geoms (`group="3"`, `contype="1"`, `conaffinity="1"`).
+- **Wheel & caster friction:** Drive hinges (`left_wheel_joint`, `right_wheel_joint`, axis `+Y` at `y = ±0.1075 m, z = 0.035 m`) use high-grip tire friction (`1.0 0.005 0.0001`), while the front passive caster sphere (`r = 0.015 m` at `x = 0.180 m`) uses low-friction sliding (`0.01 0.001 0.0001`, `condim="1"`).
+- **Actuators & sensors:** Velocity actuators on `left_wheel_joint` and `right_wheel_joint`; `imu_site` (`gyro`, `accelerometer`, `framequat` at `imu_link`); and `rgbd_camera` mounted on `camera_link` (`x = 0.130 m`, `z = 0.145 m` above `base_link` / `0.180 m` above ground, `15°` downward pitch, `fovy = 55.41°` matching `hfov = 1.2217 rad` at `640×480`).
+
+*(Note: `robot_state_publisher` still expands `optimus.urdf.xacro` under both backends so `/robot_description` and static/joint TF frames remain identical.)*
+
+---
+
+## 6. Build, Launch & Verify
 
 ### Build & Lint
 
