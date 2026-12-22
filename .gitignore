@@ -1,0 +1,13 @@
+# Reference clone (not part of the MATLAB project)
+optimus_ref/
+
+# MATLAB / Simulink generated cache & autosaves
+MathWorks/
+slprj/
+*.slxc
+*.autosave
+*.asv
+*.m~
+*.mexw64
+*.mexa64
+matlab_crash_dump.*
