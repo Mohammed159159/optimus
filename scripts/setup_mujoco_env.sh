@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Optional MuJoCo setup for ROS 2 Humble (Ubuntu 22.04 / Python 3.10).
+# Optional MuJoCo setup for ROS 2 Jazzy (Ubuntu 24.04 / Python 3.12).
 # Installs headless/windowed OpenGL dependencies if missing and installs
-# mujoco into user-site Python 3.10 so `ros2 launch` resolves it natively.
+# mujoco into user-site Python 3.12 so `ros2 launch` resolves it natively.
 
 MISSING_PKGS=()
-for pkg in libegl1 libgl1 libglfw3; do
+for pkg in libegl1 libgl1 libglfw3 python3-pip; do
   if ! dpkg -s "${pkg}" >/dev/null 2>&1; then
     MISSING_PKGS+=("${pkg}")
   fi
@@ -18,15 +18,17 @@ if ! dpkg -s libosmesa6 >/dev/null 2>&1 && [[ "${OPTIMUS_MUJOCO_APT:-0}" == "1" 
 fi
 
 if [[ ${#MISSING_PKGS[@]} -gt 0 ]]; then
-  echo "[setup_mujoco_env] Installing missing OpenGL packages: ${MISSING_PKGS[*]}"
+  echo "[setup_mujoco_env] Installing missing packages: ${MISSING_PKGS[*]}"
   sudo apt update
   sudo apt install -y "${MISSING_PKGS[@]}"
 else
-  echo "[setup_mujoco_env] Required OpenGL libraries (libegl1, libgl1, libglfw3) already installed."
+  echo "[setup_mujoco_env] Required packages (libegl1, libgl1, libglfw3, python3-pip) already installed."
 fi
 
 echo "[setup_mujoco_env] Installing mujoco>=3.2,<4.0 into user-site Python 3..."
-python3 -m pip install --user --upgrade "mujoco>=3.2,<4.0"
+# Ubuntu 24.04 marks system Python as externally managed (PEP 668). --user keeps
+# the install out of apt-owned site-packages.
+python3 -m pip install --user --break-system-packages --upgrade "mujoco>=3.2,<4.0"
 
 echo "[setup_mujoco_env] Verifying MuJoCo import, MjSpec, and headless offscreen Renderer..."
 check_renderer() {

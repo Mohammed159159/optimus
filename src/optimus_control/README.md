@@ -74,7 +74,7 @@ Run [`scripts/run.sh`](../../scripts/run.sh) in a **second terminal**, passing t
 
 ```bash
 cd /home/draaven/autonomus
-source /opt/ros/humble/setup.bash && source install/setup.bash
+source /opt/ros/jazzy/setup.bash && source install/setup.bash
 ./scripts/run.sh 2
 ```
 
@@ -130,7 +130,7 @@ Example output when pressing **`s`** or **`p`**:
 
 ```bash
 # Terminal 3 (source ROS + workspace first)
-source /opt/ros/humble/setup.bash && source /home/draaven/autonomus/install/setup.bash
+source /opt/ros/jazzy/setup.bash && source /home/draaven/autonomus/install/setup.bash
 
 # Compare curvature feedforward OFF vs ON on the Task 2 S-curve
 ros2 param set /motion_controller_node pid_use_feedforward false
@@ -187,7 +187,7 @@ ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r cmd_vel:=/cmd
 
 ```bash
 cd /home/draaven/autonomus
-source /opt/ros/humble/setup.bash
+source /opt/ros/jazzy/setup.bash
 colcon build --symlink-install --packages-select optimus_control
 source install/setup.bash
 

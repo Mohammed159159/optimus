@@ -1,6 +1,6 @@
 # Optimus — MCT443s Autonomous Mobile Robot Design Specification (v2)
 
-This directory is the **single source of truth** for the **Optimus** ROS 2 Humble stack for **MCT443s Design of Autonomous Systems**. All contradictions from `v1` have been resolved and archived under [`../v1/`](../v1/) (with review notes under [`../v1/review/`](../v1/review/)).
+This directory is the **single source of truth** for the **Optimus** ROS 2 Jazzy stack for **MCT443s Design of Autonomous Systems**. All contradictions from `v1` have been resolved and archived under [`../v1/`](../v1/) (with review notes under [`../v1/review/`](../v1/review/)).
 
 ---
 
@@ -13,7 +13,7 @@ Each document owns one concern so teammates can reference the exact contract the
 | [`architecture.md`](./architecture.md) | 6-stage ROS 2 pipeline, canonical topic/frame/QoS contract, TF tree, `world_model_node` (Option B), `twist_mux` arbitration, and two-level decoupling pattern |
 | [`interfaces.md`](./interfaces.md) | Frozen `optimus_interfaces` (`v0.2.0`) definitions (7 `.msg` files), mission/world-model/EKF service contracts, `CMakeLists.txt`, `package.xml`, and contract verification commands |
 | [`mission_and_fsm.md`](./mission_and_fsm.md) | 9-state mission FSM (Task 1 & Task 2), state-to-mode mapping, gated two-signal finish detection, tape-end coasting, and `< 30 s` between-run reset workflow |
-| [`simulation_and_workspace.md`](./simulation_and_workspace.md) | 9-package workspace layout (`optimus_eval` extracted), configurable robot geometry baseline, Task 1/2 world coordinates, explicit Gazebo Fortress URDF `<topic>` scoping, `ros_gz_bridge` (`ignition.msgs.*`) & `ros_gz_image`, EKF guardrails, bringup presets, apt/`rosdep` environment setup, and L0–L3 verification |
+| [`simulation_and_workspace.md`](./simulation_and_workspace.md) | 9-package workspace layout (`optimus_eval` extracted), configurable robot geometry baseline, Task 1/2 world coordinates, explicit Gazebo Harmonic URDF `<topic>` scoping, `ros_gz_bridge` (`gz.msgs.*`) & `ros_gz_image`, EKF guardrails, bringup presets, apt/`rosdep` environment setup, and L0–L3 verification |
 | [`parallel_workflow.md`](./parallel_workflow.md) | Parallel sub-team development & evaluation workflow: `sim_bringup.launch.py` `dev_mode` isolation matrix (`disabled` default), Gazebo mock harnesses, MCAP bag recording/replay, Perception's 3 modes, and centralized `optimus_eval` benchmarking |
 | [`operator_workflow.md`](./operator_workflow.md) | Operator workflow & runtime tooling: `supervisor_node` (`/optimus/reset_run` + sim E-stop), live `safe/fast/turbo` profile switching, `scripts/run.sh`, `scripts/rviz.sh`, and HUD operator controls |
 | [`implementation_notes.md`](./implementation_notes.md) | Implementation-stage guardrails and pitfalls to honor when writing code: C++ `use_sim_time` timers, live `odom` tracking-error math, pre-deadband velocity smoothing, camera FOV & 3-tape vision traps, vision-anchored lane switching, corridor-MPC widening, and obstacle hysteresis |
@@ -24,7 +24,7 @@ Each document owns one concern so teammates can reference the exact contract the
 
 ## 2. Current Milestone Scope & Key Locked Decisions
 
-- **Active Focus (Milestone 1):** ROS 2 Humble software skeleton and full Gazebo Fortress (`ros_gz`) simulation for Task 1 (10 m single-lane keeping) and Task 2 (10 m two-lane obstacle avoidance with lane switching at 4 m and 8 m).
+- **Active Focus (Milestone 1):** ROS 2 Jazzy software skeleton and full Gazebo Harmonic (`ros_gz`) simulation for Task 1 (10 m single-lane keeping) and Task 2 (10 m two-lane obstacle avoidance with lane switching at 4 m and 8 m).
 - **Sensor Stack (TA-Approved):** RGB-D camera (RGB for lane detection + Depth for obstacle detection — **approved by course TA** as satisfying §3.3), IMU, and wheel encoders. Downstream obstacle perception remains sensor-agnostic via `/perception/obstacles` so a 2D LiDAR or ultrasonic array can still plug in without modifying planning or control.
 - **Environment Representation (§5.3):** Explicit **`world_model_node` (Option B)** living inside `optimus_perception`, publishing `/environment/state` (`optimus_interfaces/EnvironmentState`) and `/environment/markers` (`visualization_msgs/MarkerArray`).
 - **Robot Geometry Baseline:** Keep `0.24 m` outer width (`0.215 m` wheel separation, `0.025 m` tire width, `0.035 m` wheel radius) for now, with **every physical dimension (`robot_width`, `wheel_separation`, `safety_margin`, etc.) externalized in Xacro and YAML** so tightening to `18–20 cm` when purchasing hardware is a single config edit.
@@ -46,7 +46,7 @@ Each document owns one concern so teammates can reference the exact contract the
    - Froze `TrajectoryPoint.left_bound` / `right_bound` as **raw drivable clearance**; `robot_width` and `safety_margin` live in YAML.
    - Added `EnvironmentState.msg` (including lane detection status for finish-line & coasting logic) and `MissionStatus.msg` (all 9 FSM states).
    - Added `/mission/start`, `/mission/stop`, `/mission/reset`, `/world_model/reset`, and `/set_pose` service contracts.
-3. **Anchored ROS 2 Humble & Gazebo Fortress guardrails:** Native `ignition.msgs.*` types, explicit URDF `<topic>` scoping (including Fortress `rgbd_camera` `/camera/image` & `/camera/depth_image` sub-topic naming), `/clock` isolation, explicit QoS rules, C++ `rclcpp::create_timer` + startup/reset guards, locked EKF configuration, `twist_mux` command arbitration, and a reproducible `apt`/`rosdep` setup script spec.
+3. **Anchored ROS 2 Jazzy & Gazebo Harmonic guardrails:** Native `gz.msgs.*` types, explicit URDF `<topic>` scoping (including Harmonic `rgbd_camera` `/camera/image` & `/camera/depth_image` sub-topic naming), `/clock` isolation, explicit QoS rules, C++ `rclcpp::create_timer` + startup/reset guards, locked EKF configuration, `twist_mux` command arbitration, and a reproducible `apt`/`rosdep` setup script spec.
 4. **Reconciled subtle review-stage edge cases:**
    - Wired `world_model_node` into the canonical graph *and* into the `/mission/reset` sequence (preventing stale `progress_s` / cached obstacles on Run 2+).
    - Distinguished `MODE_STOP` (immediate zero velocity) from `MODE_FINISH` (smooth ramp-to-zero through the acceleration limiter while holding straight heading).

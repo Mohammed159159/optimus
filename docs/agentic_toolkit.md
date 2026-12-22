@@ -1,6 +1,6 @@
 # Agentic Toolkit (Skills & MCP Servers)
 
-Recommended AI-agent **skills** and **Model Context Protocol (MCP) servers** for developing, debugging, and evaluating the **Optimus** ROS 2 Humble & Gazebo Fortress stack.
+Recommended AI-agent **skills** and **Model Context Protocol (MCP) servers** for developing, debugging, and evaluating the **Optimus** ROS 2 Jazzy & Gazebo Harmonic stack.
 
 > **Easiest way to install:** Copy the links below, paste them into your favorite coding agent (Claude Code, Antigravity, Codex, etc.), and ask it to install and configure them for you.
 
@@ -26,4 +26,4 @@ Recommended AI-agent **skills** and **Model Context Protocol (MCP) servers** for
 | **amazing-ros2-mcp** | [`proxi666/amazing-ros2-mcp`](https://github.com/proxi666/amazing-ros2-mcp.git) | Live ROS 2 graph inspection during `sim_bringup.launch.py`: list nodes/topics/services/actions, echo `/environment/state`, `/mission/status`, or `/odometry/filtered`, call `/mission/start\|stop\|reset`, and grab camera frames. |
 | **ros-mcp-server** | [`robotmcp/ros-mcp-server`](https://github.com/robotmcp/ros-mcp-server) | Live robot/ROS 2 connectivity for topic pub/sub, service/action calls, parameter inspection/tuning (`ekf.yaml`, `control_params.yaml`), and saved image viewing in sim and Milestone 2 hardware. |
 | **gazebo-mcp** | [`kvgork/gazebo-mcp`](https://github.com/kvgork/gazebo-mcp) | Direct Gazebo simulation control during L3 `dev_mode` testing: pause/unpause/reset/step the world, inspect or set robot/obstacle poses in `task1_world.sdf` and `task2_world.sdf`, and snapshot sensor streams. |
-| **Context7** | [`upstash/context7`](https://github.com/upstash/context7) | Up-to-date documentation and API reference lookup for ROS 2 Humble, `rclcpp`/`rclpy`, `robot_localization`, OpenCV, PyQt5, and Eigen without relying on stale training-cutoff APIs. |
+| **Context7** | [`upstash/context7`](https://github.com/upstash/context7) | Up-to-date documentation and API reference lookup for ROS 2 Jazzy, `rclcpp`/`rclpy`, `robot_localization`, OpenCV, PyQt5, and Eigen without relying on stale training-cutoff APIs. |

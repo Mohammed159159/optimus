@@ -19,7 +19,7 @@ Use the right location inside `optimus_eval` depending on what you are building:
    *(For raw camera + depth + IMU bags used in `dev_mode:=perception_bag` replay, use `./scripts/record_bag.sh`.)*
 
 3. **Standalone Python scripts (offline bag analyzers, matplotlib plotters, benchmark sweeps):**
-   Source ROS 2 Humble and your workspace (`source /opt/ros/humble/setup.bash && source install/setup.bash`), then run directly:
+   Source ROS 2 Jazzy and your workspace (`source /opt/ros/jazzy/setup.bash && source install/setup.bash`), then run directly:
    - **Planning (`benchmarks/planning/analyze_planning.py`):**
      ```bash
      python3 src/optimus_eval/benchmarks/planning/analyze_planning.py \

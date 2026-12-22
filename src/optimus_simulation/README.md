@@ -1,6 +1,6 @@
 # `optimus_simulation`
 
-Gazebo Fortress (`ign` / `ros_gz`) and MuJoCo (`sim_backend:=mujoco`) simulation environments, `ros_gz` bridges, `twist_mux` command arbitration, and dev-only mock harnesses for the **Optimus** ROS 2 Humble AMR stack, following [`docs/design/v2/simulation_and_workspace.md`](../../docs/design/v2/simulation_and_workspace.md) and [`docs/design/v2/parallel_workflow.md`](../../docs/design/v2/parallel_workflow.md).
+Gazebo Harmonic (`gz` / `ros_gz`) and MuJoCo (`sim_backend:=mujoco`) simulation environments, `ros_gz` bridges, `twist_mux` command arbitration, and dev-only mock harnesses for the **Optimus** ROS 2 Jazzy AMR stack, following [`docs/design/v2/simulation_and_workspace.md`](../../docs/design/v2/simulation_and_workspace.md) and [`docs/design/v2/parallel_workflow.md`](../../docs/design/v2/parallel_workflow.md).
 
 ---
 
@@ -9,7 +9,7 @@ Gazebo Fortress (`ign` / `ros_gz`) and MuJoCo (`sim_backend:=mujoco`) simulation
 `sim.launch.py` launches the selected physics/rendering backend (`sim_backend:=gazebo` by default, or `sim_backend:=mujoco`), spawns `optimus` from `optimus_description`, exposes identical ROS 2 sensor/odometry/control topics, arbitrates velocity commands via `twist_mux`, and optionally launches `sim_evaluator_node` and `sim_hud_node` from `optimus_eval`.
 
 ```bash
-# Gazebo Fortress (default)
+# Gazebo Harmonic (default)
 ros2 launch optimus_simulation sim.launch.py task:=2 headless:=false
 
 # MuJoCo backend (requires ./scripts/setup_mujoco_env.sh)
@@ -20,7 +20,7 @@ ros2 launch optimus_simulation sim.launch.py task:=2 sim_backend:=mujoco headles
 
 | Argument | Default | Description |
 |---|---|---|
-| `sim_backend` | `gazebo` | Simulation backend (`gazebo` = Gazebo Fortress + `ros_gz`, `mujoco` = `mujoco_sim_node`) |
+| `sim_backend` | `gazebo` | Simulation backend (`gazebo` = Gazebo Harmonic + `ros_gz`, `mujoco` = `mujoco_sim_node`) |
 | `task` | `1` | Competition task world (`1` = single lane, `2` = two-lane with obstacles) |
 | `headless` | `false` | Run simulator headless without GUI (`-r -s` in Gazebo; offscreen `MUJOCO_GL` in MuJoCo) |
 | `use_sim_time` | `true` | Use simulation `/clock` time across all nodes |
@@ -49,17 +49,17 @@ Both backends use a `1 ms` physics step (`0.001 s`), `real_time_factor: 1.0`, RE
 
 When `sim_backend:=gazebo`, bridging is split into two nodes so `/clock` and `/cmd_vel` never experience image-serialization jitter:
 
-1. **`ros_gz_parameter_bridge`** ([`config/bridge_config.yaml`](config/bridge_config.yaml)) — bridges scalar/odometry/IMU/metadata topics using native `ignition.msgs.*` types:
+1. **`ros_gz_parameter_bridge`** ([`config/bridge_config.yaml`](config/bridge_config.yaml)) — bridges scalar/odometry/IMU/metadata topics using native `gz.msgs.*` types:
 
 | ROS 2 Topic | ROS 2 Type | Gazebo Type | Direction |
 |---|---|---|---|
-| `/clock` | `rosgraph_msgs/msg/Clock` | `ignition.msgs.Clock` | `GZ_TO_ROS` |
-| `/cmd_vel` | `geometry_msgs/msg/Twist` | `ignition.msgs.Twist` | `ROS_TO_GZ` |
-| `/wheel/odom` | `nav_msgs/msg/Odometry` | `ignition.msgs.Odometry` | `GZ_TO_ROS` |
-| `/imu/data` | `sensor_msgs/msg/Imu` | `ignition.msgs.IMU` | `GZ_TO_ROS` |
-| `/camera/camera_info` | `sensor_msgs/msg/CameraInfo` | `ignition.msgs.CameraInfo` | `GZ_TO_ROS` |
-| `/ground_truth/odom` | `nav_msgs/msg/Odometry` | `ignition.msgs.Odometry` | `GZ_TO_ROS` |
-| `/joint_states` | `sensor_msgs/msg/JointState` | `ignition.msgs.Model` | `GZ_TO_ROS` |
+| `/clock` | `rosgraph_msgs/msg/Clock` | `gz.msgs.Clock` | `GZ_TO_ROS` |
+| `/cmd_vel` | `geometry_msgs/msg/Twist` | `gz.msgs.Twist` | `ROS_TO_GZ` |
+| `/wheel/odom` | `nav_msgs/msg/Odometry` | `gz.msgs.Odometry` | `GZ_TO_ROS` |
+| `/imu/data` | `sensor_msgs/msg/Imu` | `gz.msgs.IMU` | `GZ_TO_ROS` |
+| `/camera/camera_info` | `sensor_msgs/msg/CameraInfo` | `gz.msgs.CameraInfo` | `GZ_TO_ROS` |
+| `/ground_truth/odom` | `nav_msgs/msg/Odometry` | `gz.msgs.Odometry` | `GZ_TO_ROS` |
+| `/joint_states` | `sensor_msgs/msg/JointState` | `gz.msgs.Model` | `GZ_TO_ROS` |
 
 > **TF Rule:** Gazebo's `/tf` is **never** bridged; `optimus_estimation` (`ekf_filter_node` or `wheel_odom_estimator_node`) is the sole `odom -> base_footprint` TF broadcaster.
 
@@ -82,7 +82,7 @@ When `sim_backend:=mujoco`, `sim.launch.py` replaces Gazebo and the `ros_gz` bri
 
 ## 5. Velocity Arbitration (`twist_mux`)
 
-`twist_mux` ([`config/twist_mux.yaml`](config/twist_mux.yaml)) arbitrates all velocity inputs and outputs the winning command on `/cmd_vel`:
+`twist_mux` ([`config/twist_mux.yaml`](config/twist_mux.yaml)) arbitrates all velocity inputs and outputs the winning command on `/cmd_vel`. `use_stamped: false` is required because the Jazzy release defaults to `TwistStamped`, while every node here uses plain `Twist`:
 
 | Input / Lock | Topic | Priority | Timeout [s] | Role |
 |---|---|---|---|---|

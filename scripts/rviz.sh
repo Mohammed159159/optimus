@@ -14,7 +14,7 @@ WS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 SRC_RVIZ_DIR="${WS_DIR}/src/optimus_eval/rviz"
 
 set +u
-source /opt/ros/humble/setup.bash
+source /opt/ros/jazzy/setup.bash
 if [[ -f "${WS_DIR}/install/setup.bash" ]]; then
   source "${WS_DIR}/install/setup.bash"
 fi
@@ -33,7 +33,7 @@ list_configs() {
 }
 
 detect_sim_mode() {
-  if pgrep -f "ign gazebo|gz sim" >/dev/null 2>&1; then
+  if pgrep -f "gz sim" >/dev/null 2>&1; then
     return 0
   fi
   local clock_info

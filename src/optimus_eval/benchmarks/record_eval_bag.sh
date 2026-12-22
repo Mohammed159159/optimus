@@ -131,4 +131,4 @@ mkdir -p "$(dirname "${OUT_DIR}")"
 echo "[record_eval_bag] Recording MCAP bag (mode=${MODE}, task=${TASK}) to: ${OUT_DIR}"
 echo "[record_eval_bag] Press Ctrl+C when the run finishes."
 
-exec ros2 bag record -s mcap -o "${OUT_DIR}" "${UNIQUE_TOPICS[@]}"
+exec ros2 bag record -s mcap -o "${OUT_DIR}" --topics "${UNIQUE_TOPICS[@]}"

@@ -88,7 +88,7 @@ Task 1 has **two** black tapes (`-0.20, +0.20`); Task 2 has **three** (`-0.20, +
 - **Illumination invariance:** Avoid global grayscale thresholds (glossy university tile floors produce bright fluorescent glare and dark grout lines). Use **adaptive local thresholding or morphological Black-Hat filtering** + **bird's-eye IPM** + **parallel-line RANSAC / sliding-window fit**.
 
 ### 3.4 Depth Image Hygiene (`32FC1`)
-- Gazebo Fortress depth frames (`32FC1`, meters) emit `inf` and `NaN` for sky, out-of-range, or clipped pixels. Explicitly filter `np.isfinite(depth) & (depth >= min_range) & (depth <= max_range)` before ROI percentiles or clustering.
+- Gazebo Harmonic depth frames (`32FC1`, meters) emit `inf` and `NaN` for sky, out-of-range, or clipped pixels. Explicitly filter `np.isfinite(depth) & (depth >= min_range) & (depth <= max_range)` before ROI percentiles or clustering.
 - Crop or geometrically reject the ground plane (using camera height `z` and downward pitch `15°`) so floor depth returns never register as phantom obstacles.
 - Note real RGB-D blind zones (`~0.30–0.45 m` minimum depth on stereo cameras) when setting obstacle trigger distances.
 

@@ -1,5 +1,5 @@
 # Sensor covariance conditioner configuration for optimus_estimation.
-# Gazebo Fortress DiffDrive and Imu plugins emit zero covariances on /wheel/odom
+# Gazebo Harmonic DiffDrive and Imu plugins emit zero covariances on /wheel/odom
 # and /imu/data orientation, which causes robot_localization ekf_node overconfidence.
 # When fill_zeros_only is true, calibrated real-hardware covariances (> 0) pass through untouched.
 sensor_covariance_node:

@@ -342,7 +342,7 @@ ament_package()
 Run these immediately after scaffolding `optimus_interfaces` and before tagging `v0.2.0` for the team:
 
 ```bash
-source /opt/ros/humble/setup.bash
+source /opt/ros/jazzy/setup.bash
 colcon build --packages-select optimus_interfaces --symlink-install
 source install/setup.bash
 

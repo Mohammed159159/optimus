@@ -1,6 +1,6 @@
 # Optimus
 
-ROS 2 Humble & Gazebo Fortress autonomous mobile robot stack for **MCT443s — Design of Autonomous Systems** (Task 1: 10 m single-lane keeping; Task 2: 10 m two-lane obstacle avoidance).
+ROS 2 Jazzy & Gazebo Harmonic autonomous mobile robot stack for **MCT443s — Design of Autonomous Systems** (Task 1: 10 m single-lane keeping; Task 2: 10 m two-lane obstacle avoidance).
 
 ![Optimus Gazebo Simulation](docs/sim.png)
 
@@ -18,9 +18,9 @@ ROS 2 Humble & Gazebo Fortress autonomous mobile robot stack for **MCT443s — D
 
 ## Prerequisites
 
-- **Ubuntu 22.04** (native install or a compatible VM)
-- **ROS 2 Humble Desktop** with **Gazebo Fortress** integration *(default simulation backend)*
-- **Optional MuJoCo backend:** `mujoco>=3.2,<4.0` (user-site Python 3.10) and OpenGL/EGL libraries (`libegl1`, `libgl1`, `libglfw3`, with optional `libosmesa6` fallback) — installed via `./scripts/setup_humble_env.sh --mujoco` or `./scripts/setup_mujoco_env.sh`
+- **Ubuntu 24.04** (native install or a compatible VM)
+- **ROS 2 Jazzy Desktop** with **Gazebo Harmonic** integration *(default simulation backend)*
+- **Optional MuJoCo backend:** `mujoco>=3.2,<4.0` (user-site Python 3.12) and OpenGL/EGL libraries (`libegl1`, `libgl1`, `libglfw3`, with optional `libosmesa6` fallback) — installed via `./scripts/setup_jazzy_env.sh --mujoco` or `./scripts/setup_mujoco_env.sh`
 - **Git**
 - **Python 3**, `pip`, and `venv` support
 - `sudo` access for installing apt and ROS dependencies
@@ -34,15 +34,15 @@ sudo rosdep init  # Skip this command if rosdep has already been initialized
 rosdep update
 ```
 
-Make sure ROS 2 Humble is sourced before setup or builds:
+Make sure ROS 2 Jazzy is sourced before setup or builds:
 
 ```bash
-source /opt/ros/humble/setup.bash
+source /opt/ros/jazzy/setup.bash
 ```
 
 ---
 
-## Quick Start (ROS 2 Humble)
+## Quick Start (ROS 2 Jazzy)
 
 1. **Clone the repository**:
    ```bash
@@ -50,28 +50,28 @@ source /opt/ros/humble/setup.bash
    cd optimus
    ```
 2. **Install dependencies** (once per machine):
-   - **Default (ROS 2 Humble + Gazebo Fortress):**
+   - **Default (ROS 2 Jazzy + Gazebo Harmonic):**
      ```bash
-     ./scripts/setup_humble_env.sh
+     ./scripts/setup_jazzy_env.sh
      ```
-   - **Optional MuJoCo backend (`sim_backend:=mujoco`):** pass `--mujoco` during initial setup, or run `./scripts/setup_mujoco_env.sh` standalone at any time on an already-configured machine. This installs required OpenGL libraries (`libegl1`, `libgl1`, `libglfw3`), installs `mujoco>=3.2,<4.0` into user-site Python 3.10 so `ros2 launch` resolves it natively, and verifies headless offscreen rendering (`MUJOCO_GL=egl`, with `osmesa` fallback):
+   - **Optional MuJoCo backend (`sim_backend:=mujoco`):** pass `--mujoco` during initial setup, or run `./scripts/setup_mujoco_env.sh` standalone at any time on an already-configured machine. This installs required OpenGL libraries (`libegl1`, `libgl1`, `libglfw3`), installs `mujoco>=3.2,<4.0` into user-site Python 3.12 so `ros2 launch` resolves it natively, and verifies headless offscreen rendering (`MUJOCO_GL=egl`, with `osmesa` fallback):
      ```bash
      # Initial setup including MuJoCo:
-     ./scripts/setup_humble_env.sh --mujoco
+     ./scripts/setup_jazzy_env.sh --mujoco
 
-     # Or add MuJoCo later on an existing ROS 2 Humble machine:
+     # Or add MuJoCo later on an existing ROS 2 Jazzy machine:
      ./scripts/setup_mujoco_env.sh
      ```
 3. **Build and run unit tests ([L1/L2](#test-levels)):**
    ```bash
-   source /opt/ros/humble/setup.bash
+   source /opt/ros/jazzy/setup.bash
    colcon build --symlink-install
    source install/setup.bash
    colcon test --ctest-args -E xmllint && colcon test-result --verbose
    ```
 4. **Launch simulation** (`sim_backend:=gazebo` is the default; pass `sim_backend:=mujoco` to run any launch or L3 verifier on MuJoCo):
    ```bash
-   # Gazebo Fortress (default) — full stack or isolated dev_mode
+   # Gazebo Harmonic (default) — full stack or isolated dev_mode
    ros2 launch optimus_bringup sim_bringup.launch.py task:=2 dev_mode:=disabled
    # Isolated modes: control_only | planning_only | estimation_only | perception_sim | perception_bag
 
@@ -116,14 +116,14 @@ See the full verification ladder in [`simulation_and_workspace.md`](docs/design/
 - **`src/`** — 9 `colcon` packages (each with its own `README.md`):
   - [`optimus_interfaces`](src/optimus_interfaces/README.md) (`v0.2.0` frozen `.msg` contracts)
   - [`optimus_description`](src/optimus_description/README.md) (parameterized URDF/Xacro & MJCF robot models)
-  - [`optimus_simulation`](src/optimus_simulation/README.md) (Task 1/2 Gazebo Fortress & MuJoCo worlds, `ros_gz` bridges, `mujoco_sim_node`, `twist_mux`, dev mocks)
+  - [`optimus_simulation`](src/optimus_simulation/README.md) (Task 1/2 Gazebo Harmonic & MuJoCo worlds, `ros_gz` bridges, `mujoco_sim_node`, `twist_mux`, dev mocks)
   - [`optimus_eval`](src/optimus_eval/README.md) (shared `evaluator.py`, PyQt5 `sim_hud_node` / M2 `hw_hud_node`, `benchmarks/`, `rviz/`, `plotjuggler/`)
   - [`optimus_estimation`](src/optimus_estimation/README.md) (`robot_localization` EKF + `sensor_covariance_node` & `wheel_only` benchmark)
   - [`optimus_perception`](src/optimus_perception/README.md) (lane/obstacle detection + `world_model_node`)
   - [`optimus_planning`](src/optimus_planning/README.md) (9-state `MissionFSM` + trajectory generators)
   - [`optimus_control`](src/optimus_control/README.md) (C++17 `motion_controller_node`, `TrackerBase`, `PIDTracker`, `PurePursuitTracker`, `VelocitySmoother`)
   - [`optimus_bringup`](src/optimus_bringup/README.md) (`sim_bringup.launch.py`, `supervisor_node`, & `safe`/`fast`/`turbo` presets)
-- **[`scripts/`](scripts/README.md)** — Host setup (`setup_humble_env.sh`, `setup_mujoco_env.sh`), mission console (`run.sh`), RViz2 launcher (`rviz.sh`), L3 verifiers (`run_l3_*.sh`), and MCAP bag tools (`record_bag.sh`, `replay_bag.sh`).
+- **[`scripts/`](scripts/README.md)** — Host setup (`setup_jazzy_env.sh`, `setup_mujoco_env.sh`), mission console (`run.sh`), RViz2 launcher (`rviz.sh`), L3 verifiers (`run_l3_*.sh`), and MCAP bag tools (`record_bag.sh`, `replay_bag.sh`).
 - **`docs/`** — [`system.md`](docs/system.md), course specification PDF, [`progress/README.md`](docs/progress/README.md), [`agentic_toolkit.md`](docs/agentic_toolkit.md), and [`design/v2/`](docs/design/v2/README.md).
 
 ---

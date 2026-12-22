@@ -68,7 +68,7 @@ case "${ODOM}" in
 esac
 
 clear_stale_processes() {
-  local pattern="[i]gn gazebo|[r]uby .*ign|[r]os2 launch optimus_|[o]ptimus_simulation|[o]ptimus_control|[o]ptimus_eval|[t]wist_mux|[r]os2-daemon"
+  local pattern="[g]z sim|[r]os2 launch optimus_|[o]ptimus_simulation|[o]ptimus_control|[o]ptimus_eval|[t]wist_mux|[r]os2-daemon"
   if pgrep -f "${pattern}" >/dev/null 2>&1; then
     echo "[run_l3_control] Cleaning up leftover Gazebo/ROS processes..."
     pkill -TERM -f "${pattern}" >/dev/null 2>&1 || true
@@ -81,7 +81,7 @@ clear_stale_processes() {
 clear_stale_processes
 
 set +u
-source /opt/ros/humble/setup.bash
+source /opt/ros/jazzy/setup.bash
 source "${WS_DIR}/install/setup.bash"
 set -u
 
@@ -119,7 +119,7 @@ cleanup() {
     kill -KILL -"${LAUNCH_PID}" >/dev/null 2>&1 || true
     wait "${LAUNCH_PID}" >/dev/null 2>&1 || true
   fi
-  pkill -KILL -f "[i]gn gazebo|[r]uby .*ign|[r]os2-daemon" >/dev/null 2>&1 || true
+  pkill -KILL -f "[g]z sim|[r]os2-daemon" >/dev/null 2>&1 || true
   rm -f /dev/shm/fastrtps_* /dev/shm/sem.fastrtps_* 2>/dev/null || true
   echo "[run_l3_control] Clean exit complete."
 }

@@ -1,6 +1,6 @@
 # `optimus_perception`
 
-Lane detection, depth-based obstacle detection, and structured local world modeling (Option B) for the **Optimus** ROS 2 Humble AMR stack, following [`docs/design/v2/architecture.md`](../../docs/design/v2/architecture.md), [`docs/design/v2/interfaces.md`](../../docs/design/v2/interfaces.md), and [`docs/design/v2/implementation_notes.md`](../../docs/design/v2/implementation_notes.md).
+Lane detection, depth-based obstacle detection, and structured local world modeling (Option B) for the **Optimus** ROS 2 Jazzy AMR stack, following [`docs/design/v2/architecture.md`](../../docs/design/v2/architecture.md), [`docs/design/v2/interfaces.md`](../../docs/design/v2/interfaces.md), and [`docs/design/v2/implementation_notes.md`](../../docs/design/v2/implementation_notes.md).
 
 ---
 
@@ -74,7 +74,7 @@ Covers 28 unit tests across [`test_lane_detector.py`](test/test_lane_detector.py
 ### Build & `colcon test`
 
 ```bash
-source /opt/ros/humble/setup.bash
+source /opt/ros/jazzy/setup.bash
 colcon build --packages-select optimus_perception --symlink-install
 source install/setup.bash
 colcon test --packages-select optimus_perception

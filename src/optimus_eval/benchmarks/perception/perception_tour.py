@@ -35,8 +35,8 @@ class Tour(Node):
     def teleport(self, x, y, yaw):
         req = (f'name: "{ROBOT}", position: {{x: {x}, y: {y}, z: {Z}}}, '
                f'orientation: {{x: 0, y: 0, z: {math.sin(yaw / 2)}, w: {math.cos(yaw / 2)}}}')
-        subprocess.run(['ign', 'service', '-s', f'/world/{WORLD}/set_pose',
-                        '--reqtype', 'ignition.msgs.Pose', '--reptype', 'ignition.msgs.Boolean',
+        subprocess.run(['gz', 'service', '-s', f'/world/{WORLD}/set_pose',
+                        '--reqtype', 'gz.msgs.Pose', '--reptype', 'gz.msgs.Boolean',
                         '--timeout', '2000', '--req', req], check=False, capture_output=True)
 
     def wait(self, seconds):

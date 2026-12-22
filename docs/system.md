@@ -8,11 +8,11 @@ For authoritative specifications, message definitions, and implementation guardr
 
 ## 1. End-to-End Runtime Flow
 
-Optimus is built as a **strict, unidirectional 6-stage ROS 2 Humble pipeline** from sensors (Gazebo Fortress or physical hardware) to wheel commands:
+Optimus is built as a **strict, unidirectional 6-stage ROS 2 Jazzy pipeline** from sensors (Gazebo Harmonic or physical hardware) to wheel commands:
 
 ```mermaid
 flowchart LR
-    SIM["Gazebo Fortress / Hardware<br/>(RGB-D, IMU, Wheel Encoders)"]
+    SIM["Gazebo Harmonic / Hardware<br/>(RGB-D, IMU, Wheel Encoders)"]
     EST["optimus_estimation<br/>(sensor_covariance + ekf_node)"]
     PERC["optimus_perception<br/>(lane_detector + obstacle_detector)"]
     WM["world_model_node<br/>(Local World Model in odom)"]
@@ -75,7 +75,7 @@ All inter-package messages (`LaneState`, `Obstacle`, `ObstacleArray`, `Environme
 
 ## 3. Simulation Environment
 
-Optimus simulates in **Gazebo Fortress** (`gz-sim`) bridged to ROS 2 Humble via `ros_gz_bridge` and `ros_gz_image`:
+Optimus simulates in **Gazebo Harmonic** (`gz-sim`) bridged to ROS 2 Jazzy via `ros_gz_bridge` and `ros_gz_image`:
 - **Robot Model ([`optimus_description`](../src/optimus_description/README.md)):** Parameterized URDF/Xacro (`optimus.urdf.xacro`) with differential-drive wheels, caster, IMU, and RGB-D camera. All physical dimensions live in Xacro/YAML so hardware geometry updates are a single config edit.
 - **Worlds ([`optimus_simulation`](../src/optimus_simulation/README.md)):**
   - **Task 1 (`task1.sdf`):** 10 m single-lane track with outer boundary tapes.
@@ -134,7 +134,7 @@ The repository follows a clean trunk-based Pull Request workflow:
 ### ROS 2 Packages (`src/`) & Scripts
 - [`optimus_interfaces`](../src/optimus_interfaces/README.md) — Frozen `v0.2.0` `.msg` contracts.
 - [`optimus_description`](../src/optimus_description/README.md) — Parameterized URDF/Xacro robot model.
-- [`optimus_simulation`](../src/optimus_simulation/README.md) — Gazebo Fortress worlds, bridges, `twist_mux`, and `dev_mode` mocks.
+- [`optimus_simulation`](../src/optimus_simulation/README.md) — Gazebo Harmonic worlds, bridges, `twist_mux`, and `dev_mode` mocks.
 - [`optimus_estimation`](../src/optimus_estimation/README.md) — `ekf_rl` (`robot_localization` + `sensor_covariance_node`) and `wheel_only` benchmark backend.
 - [`optimus_perception`](../src/optimus_perception/README.md) — Lane/obstacle detectors and `world_model_node` (Option B).
 - [`optimus_planning`](../src/optimus_planning/README.md) — 9-state `MissionFSM` and `TrajectoryGeneratorBase`.

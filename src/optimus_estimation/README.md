@@ -1,6 +1,6 @@
 # `optimus_estimation`
 
-State estimation package for the **Optimus** ROS 2 Humble AMR stack, following [`docs/design/v2/architecture.md`](../../docs/design/v2/architecture.md) and [`docs/design/v2/simulation_and_workspace.md`](../../docs/design/v2/simulation_and_workspace.md#5-locked-robot_localization-ekf-configuration-optimus_estimation).
+State estimation package for the **Optimus** ROS 2 Jazzy AMR stack, following [`docs/design/v2/architecture.md`](../../docs/design/v2/architecture.md) and [`docs/design/v2/simulation_and_workspace.md`](../../docs/design/v2/simulation_and_workspace.md#5-locked-robot_localization-ekf-configuration-optimus_estimation).
 
 ---
 
@@ -25,7 +25,7 @@ State estimation package for the **Optimus** ROS 2 Humble AMR stack, following [
 
 ## 2. Caveat: Sensor Covariance Conditioning (`sensor_covariance_node`)
 
-> **Why this node exists:** Gazebo Fortress's `DiffDrive` plugin emits all-zero `pose.covariance` and `twist.covariance` matrices on `/wheel/odom`, and its `Imu` plugin emits all-zero `orientation_covariance` (and `0.0` covariance entries if unconfigured). `robot_localization`'s `ekf_node` treats zero variance as near-infinite confidence (replacing `0.0` internally with `1e-6`), causing filter divergence and overconfidence ([`simulation_and_workspace.md` §5](../../docs/design/v2/simulation_and_workspace.md#5-locked-robot_localization-ekf-configuration-optimus_estimation)).
+> **Why this node exists:** Gazebo Harmonic's `DiffDrive` plugin emits all-zero `pose.covariance` and `twist.covariance` matrices on `/wheel/odom`, and its `Imu` plugin emits all-zero `orientation_covariance` (and `0.0` covariance entries if unconfigured). `robot_localization`'s `ekf_node` treats zero variance as near-infinite confidence (replacing `0.0` internally with `1e-6`), causing filter divergence and overconfidence ([`simulation_and_workspace.md` §5](../../docs/design/v2/simulation_and_workspace.md#5-locked-robot_localization-ekf-configuration-optimus_estimation)).
 
 `sensor_covariance_node` (configured via [`config/covariance_conditioner.yaml`](config/covariance_conditioner.yaml)) sits cleanly upstream of `ekf_filter_node` and relays `/wheel/odom -> /estimation/wheel/odom` and `/imu/data -> /estimation/imu/data` with **zero change** to timestamps, frame IDs, or measurement values:
 
@@ -61,7 +61,7 @@ State estimation package for the **Optimus** ROS 2 Humble AMR stack, following [
 ### L1 / L2 Build & Unit Tests (`test_estimation_core`)
 
 ```bash
-source /opt/ros/humble/setup.bash
+source /opt/ros/jazzy/setup.bash
 colcon build --packages-select optimus_estimation optimus_simulation optimus_bringup --symlink-install
 source install/setup.bash
 colcon test --packages-select optimus_estimation --ctest-args -E xmllint

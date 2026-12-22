@@ -1,12 +1,12 @@
 # `optimus_bringup`
 
-Master simulation launch orchestration, `supervisor_node` (shared reset & simulation E-stop), and speed profile presets for the **Optimus** ROS 2 Humble AMR stack, following [`docs/design/v2/parallel_workflow.md`](../../docs/design/v2/parallel_workflow.md) and [`docs/design/v2/operator_workflow.md`](../../docs/design/v2/operator_workflow.md).
+Master simulation launch orchestration, `supervisor_node` (shared reset & simulation E-stop), and speed profile presets for the **Optimus** ROS 2 Jazzy AMR stack, following [`docs/design/v2/parallel_workflow.md`](../../docs/design/v2/parallel_workflow.md) and [`docs/design/v2/operator_workflow.md`](../../docs/design/v2/operator_workflow.md).
 
 ---
 
 ## 1. Master Launch (`launch/sim_bringup.launch.py`)
 
-`sim_bringup.launch.py` is the single entry point for running the full autonomy stack (`dev_mode:=disabled`) or isolated subsystem dev benches in Gazebo Fortress (`sim_backend:=gazebo`, default) or MuJoCo (`sim_backend:=mujoco`).
+`sim_bringup.launch.py` is the single entry point for running the full autonomy stack (`dev_mode:=disabled`) or isolated subsystem dev benches in Gazebo Harmonic (`sim_backend:=gazebo`, default) or MuJoCo (`sim_backend:=mujoco`).
 
 ```bash
 # Full autonomy stack (default: task:=1, profile:=safe, dev_mode:=disabled, sim_backend:=gazebo)
@@ -68,7 +68,7 @@ Calling `/optimus/reset_run` executes the following sequence strictly in order (
 
 1. **`/mission/stop`** (`std_srvs/srv/Trigger`) — halt active mission
 2. **Simulator `set_pose`** *(when `sim_mode:=true`)* — routes by `sim_backend`:
-   - `gazebo`: calls `/world/task<task>_world/set_pose` via `ign service` (or `gz service`) to snap `robot_name` back to `(spawn_x, spawn_y, spawn_z, spawn_yaw)` + `0.1 s` settle
+   - `gazebo`: calls `/world/task<task>_world/set_pose` via `gz service` to snap `robot_name` back to `(spawn_x, spawn_y, spawn_z, spawn_yaw)` + `0.1 s` settle
    - `mujoco`: calls `/sim/reset_pose` (`std_srvs/srv/Trigger`) on `mujoco_sim_node` + `0.1 s` settle
 3. **`/set_pose`** (`robot_localization/srv/SetPose`) — reset EKF pose in `odom` + `0.15 s` settle so `/odometry/filtered` updates before world-model reset
 4. **`/world_model/reset`** (`std_srvs/srv/Trigger`) — snapshot fresh run origin and clear perception buffers
@@ -90,7 +90,7 @@ When both `sim_mode` and `manage_estop` are `true`, `supervisor_node` subscribes
 | Parameter | Default | Description |
 |---|---|---|
 | `sim_mode` | `true` | Enable simulator teleport on reset and simulation E-stop management |
-| `sim_backend` | `'gazebo'` | Active simulator backend (`'gazebo'` or `'mujoco'`); routes reset to `ign`/`gz` `set_pose` or `/sim/reset_pose` |
+| `sim_backend` | `'gazebo'` | Active simulator backend (`'gazebo'` or `'mujoco'`); routes reset to `gz` `set_pose` or `/sim/reset_pose` |
 | `manage_estop` | `true` | Publish `/safety/estop_active` when `sim_mode` is `true` |
 | `task` | `1` | Active task (`1` or `2`), selects `/world/task<task>_world/set_pose` |
 | `robot_name` | `'optimus'` | Gazebo entity name for reset teleport |
@@ -116,7 +116,7 @@ When both `sim_mode` and `manage_estop` are `true`, `supervisor_node` subscribes
 Run unit tests for `supervisor_node` pure helper logic ([`test/test_supervisor_logic.py`](test/test_supervisor_logic.py)):
 
 ```bash
-source /opt/ros/humble/setup.bash
+source /opt/ros/jazzy/setup.bash
 colcon test --packages-select optimus_bringup --pytest-args test/test_supervisor_logic.py
 colcon test-result --test-result-base build/optimus_bringup --verbose
 ```

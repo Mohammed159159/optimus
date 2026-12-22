@@ -53,7 +53,7 @@ if [[ "${ESTIMATOR}" != "ekf_rl" && "${ESTIMATOR}" != "wheel_only" ]]; then
 fi
 
 set +u  # ROS setup scripts are not `set -u` safe
-source /opt/ros/humble/setup.bash
+source /opt/ros/jazzy/setup.bash
 source "${WS_DIR}/install/setup.bash"
 set -u
 

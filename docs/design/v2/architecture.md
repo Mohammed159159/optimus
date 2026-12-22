@@ -109,11 +109,11 @@ Because RViz2 cannot natively render custom `optimus_interfaces` messages, publi
 
 *(Evaluation reset service: `/eval/reset` (`std_srvs/srv/Trigger`) resets all `sim_evaluator_node` counters, clearances, timers, and rising-edge latches between timed simulation runs.)*
 
-### 2.3 Explicit ROS 2 Humble QoS Compatibility Rules
+### 2.3 Explicit ROS 2 Jazzy QoS Compatibility Rules
 - **RxO invariant:** A `RELIABLE` publisher connects to both `RELIABLE` and `BEST_EFFORT` subscribers, whereas a `BEST_EFFORT` publisher **silently drops 100% of samples** to a `RELIABLE` subscriber.
 - **Custom perception subscribers (`lane_detector_node`, `obstacle_detector_node`):** Always subscribe with `SensorDataQoS` (`BEST_EFFORT`, `VOLATILE`, depth 5). This works seamlessly with both default-`RELIABLE` Gazebo bridges *and* `BEST_EFFORT` real camera drivers.
 - **`ros_gz_image` (`image_bridge`):** Pass `-p qos:=sensor_data` so images publish `BEST_EFFORT` cleanly in simulation.
-- **`ekf_node` (`/imu/data` and `/wheel/odom`):** In Humble, keep `ros_gz_bridge` publishing `/wheel/odom` as `RELIABLE` and verify `/imu/data` QoS compatibility on the live graph during L3 smoke tests via:
+- **`ekf_node` (`/imu/data` and `/wheel/odom`):** In Jazzy, keep `ros_gz_bridge` publishing `/wheel/odom` as `RELIABLE` and verify `/imu/data` QoS compatibility on the live graph during L3 smoke tests via:
   ```bash
   ros2 topic info /imu/data -v
   ros2 topic info /camera/image_raw -v

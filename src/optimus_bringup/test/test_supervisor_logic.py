@@ -56,21 +56,21 @@ def test_next_estop_state_preserves_idle() -> None:
     assert next_estop_state(MissionStatus.STATE_IDLE, True) is True
 
 
-def test_build_gazebo_teleport_command_prefers_ign() -> None:
+def test_build_gazebo_teleport_command_uses_gz() -> None:
     """Gazebo teleport command formats world name and quaternion correctly."""
     cmd = build_gazebo_teleport_command(
-        'task2_world', 'optimus', 0.0, 0.0, 0.01, 0.0, ign_bin='/usr/bin/ign', gz_bin=''
+        'task2_world', 'optimus', 0.0, 0.0, 0.01, 0.0, gz_bin='/usr/bin/gz'
     )
     assert cmd is not None
-    assert cmd[0] == '/usr/bin/ign'
+    assert cmd[0] == '/usr/bin/gz'
     assert '/world/task2_world/set_pose' in cmd
-    assert 'ignition.msgs.Pose' in cmd
+    assert 'gz.msgs.Pose' in cmd
 
 
 def test_build_gazebo_teleport_command_none_without_cli() -> None:
-    """Returns None when neither ign nor gz CLI is present."""
+    """Returns None when the gz CLI is not present."""
     assert build_gazebo_teleport_command(
-        'task1_world', 'optimus', 0.0, 0.0, 0.01, 0.0, ign_bin='', gz_bin=''
+        'task1_world', 'optimus', 0.0, 0.0, 0.01, 0.0, gz_bin=''
     ) is None
 
 

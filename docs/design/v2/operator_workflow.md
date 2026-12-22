@@ -1,6 +1,6 @@
 # Operator Workflow, Supervisor, and RViz2 Tooling
 
-This document specifies the runtime operator workflow for launching, visualizing, resetting, and switching speed profiles or competition tasks across both Gazebo Fortress simulation and physical hardware.
+This document specifies the runtime operator workflow for launching, visualizing, resetting, and switching speed profiles or competition tasks across both Gazebo Harmonic simulation and physical hardware.
 
 ---
 

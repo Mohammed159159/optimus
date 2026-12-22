@@ -1,5 +1,6 @@
 twist_mux:
   ros__parameters:
+    use_stamped: false  # Jazzy twist_mux defaults to TwistStamped; this stack uses Twist
     topics:
       navigation:
         topic: /cmd_vel_nav

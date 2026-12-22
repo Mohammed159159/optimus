@@ -10,7 +10,7 @@ WS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 PROFILE_DIR="${WS_DIR}/src/optimus_bringup/config/profiles"
 
 set +u
-source /opt/ros/humble/setup.bash
+source /opt/ros/jazzy/setup.bash
 if [[ -f "${WS_DIR}/install/setup.bash" ]]; then
   source "${WS_DIR}/install/setup.bash"
 fi
@@ -21,7 +21,7 @@ PROFILE="${2:-safe}"
 MODE="unknown"
 
 detect_mode() {
-  if pgrep -f "ign gazebo|gz sim|mujoco_sim_node" >/dev/null 2>&1; then
+  if pgrep -f "gz sim|mujoco_sim_node" >/dev/null 2>&1; then
     MODE="sim"
     return
   fi
@@ -89,11 +89,7 @@ do_reset() {
       else
         local world_name="task${TASK}_world"
         local pose_req='name: "optimus", position: {x: 0.0, y: 0.0, z: 0.01}, orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}'
-        if command -v ign >/dev/null 2>&1; then
-          ign service -s "/world/${world_name}/set_pose" \
-            --reqtype ignition.msgs.Pose --reptype ignition.msgs.Boolean \
-            --timeout 1500 --req "${pose_req}" >/dev/null 2>&1 || true
-        elif command -v gz >/dev/null 2>&1; then
+        if command -v gz >/dev/null 2>&1; then
           gz service -s "/world/${world_name}/set_pose" \
             --reqtype gz.msgs.Pose --reptype gz.msgs.Boolean \
             --timeout 1500 --req "${pose_req}" >/dev/null 2>&1 || true

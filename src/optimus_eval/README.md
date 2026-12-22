@@ -1,6 +1,6 @@
 # `optimus_eval`
 
-Centralized ground-truth evaluation, operator HUDs, subsystem debug visualization, and offline bag benchmarking for the **Optimus** ROS 2 Humble AMR stack.
+Centralized ground-truth evaluation, operator HUDs, subsystem debug visualization, and offline bag benchmarking for the **Optimus** ROS 2 Jazzy AMR stack.
 
 See [`docs/system.md`](../../docs/system.md) and the v2 design specs:
 - [`docs/design/v2/architecture.md`](../../docs/design/v2/architecture.md) — system pipeline & topic/QoS contracts
@@ -81,7 +81,7 @@ Wraps `SimulationEvaluatorCore` for Gazebo runs (configured via [`config/evaluat
 | Control | Action |
 |---|---|
 | **START / STOP** | Calls `/mission/start` and `/mission/stop` (`std_srvs/srv/Trigger`) asynchronously |
-| **RESET** | Calls `/optimus/reset_run` (supervisor); if unavailable (standalone `sim.launch.py`), falls back to Gazebo `set_pose` teleport (`ign` / `gz`) + `/eval/reset` |
+| **RESET** | Calls `/optimus/reset_run` (supervisor); if unavailable (standalone `sim.launch.py`), falls back to Gazebo `set_pose` teleport (`gz`) + `/eval/reset` |
 | **SAFE / FAST / TURBO** | Loads `optimus_bringup/config/profiles/<profile>.yaml` via `load_profile_parameters` and applies it live via `SetParameters` on `/behavior_planner_node` and `/motion_controller_node` |
 | **RViz Launcher** | Dropdown populated from `share/optimus_eval/rviz/*.rviz` (defaults to `e2e_debug.rviz`) + **RVIZ** button spawning `rviz2` with `use_sim_time:=true` |
 | **Scoreboard & Confetti** | Live timer, personal `BEST`, status pill (`READY` / `RACING` / `FINISHED`), touch/collision counters with `-(touches // 3)` penalty, cm clearances, and finish confetti |
@@ -114,7 +114,7 @@ Physical hardware has no `/ground_truth/odom`, so Milestone 2 separates hardware
 Run the pure-Python evaluator and metrics unit tests (`test/test_evaluator.py`, `test/test_metrics.py`):
 
 ```bash
-source /opt/ros/humble/setup.bash
+source /opt/ros/jazzy/setup.bash
 colcon build --packages-select optimus_eval --symlink-install
 source install/setup.bash
 pytest src/optimus_eval/test

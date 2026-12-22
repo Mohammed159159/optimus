@@ -1,6 +1,6 @@
 # `scripts/`
 
-Operator, environment-setup, rosbag, and L3 simulation verification scripts (Gazebo Fortress & MuJoCo) for the **Optimus** ROS 2 Humble workspace.
+Operator, environment-setup, rosbag, and L3 simulation verification scripts (Gazebo Harmonic & MuJoCo) for the **Optimus** ROS 2 Jazzy workspace.
 
 See [`docs/system.md`](../docs/system.md) and the v2 design specs:
 - [`docs/design/v2/operator_workflow.md`](../docs/design/v2/operator_workflow.md) — `run.sh`, `rviz.sh`, & live profile switching
@@ -13,8 +13,8 @@ See [`docs/system.md`](../docs/system.md) and the v2 design specs:
 
 | Script | Purpose | When to Use |
 |---|---|---|
-| [`setup_humble_env.sh`](./setup_humble_env.sh) | Install ROS 2 Humble apt packages & `rosdep` dependencies (optional `--mujoco`) | Fresh machine / container setup before `colcon build` |
-| [`setup_mujoco_env.sh`](./setup_mujoco_env.sh) | Install OpenGL libs + user-site `mujoco>=3.2,<4.0` and verify offscreen rendering | Standalone MuJoCo setup on an existing ROS 2 Humble machine |
+| [`setup_jazzy_env.sh`](./setup_jazzy_env.sh) | Install ROS 2 Jazzy apt packages & `rosdep` dependencies (optional `--mujoco`) | Fresh machine / container setup before `colcon build` |
+| [`setup_mujoco_env.sh`](./setup_mujoco_env.sh) | Install OpenGL libs + user-site `mujoco>=3.2,<4.0` and verify offscreen rendering | Standalone MuJoCo setup on an existing ROS 2 Jazzy machine |
 | [`run.sh`](./run.sh) | Interactive operator console (`start`, `stop`, `reset`, `profile`, `rviz`) | Driving Task 1/2 runs in simulation (Gazebo or MuJoCo) or on hardware |
 | [`rviz.sh`](./rviz.sh) | Launch an `optimus_eval/rviz/*.rviz` layout with auto `use_sim_time` | Inspecting simulation or hardware topics in RViz2 |
 | [`run_l3_estimation.sh`](./run_l3_estimation.sh) | One-command Estimation L3 bench (`ekf_rl` / `wheel_only`) | Testing or CI-verifying `optimus_estimation` |
@@ -27,19 +27,19 @@ See [`docs/system.md`](../docs/system.md) and the v2 design specs:
 
 ## 2. Environment Setup
 
-### `setup_humble_env.sh`
-Installs all required ROS 2 Humble system packages (`ros-humble-ros-gz`, `ros-humble-robot-localization`, `ros-humble-depthimage-to-laserscan`, `ros-humble-twist-mux`, `ros-humble-rmw-cyclonedds-cpp`, `ros-humble-rosbag2-storage-mcap`, `ros-humble-xacro`, `ros-humble-cv-bridge`, `ros-humble-plotjuggler-ros`, `python3-pytest`) and runs `rosdep update` + `rosdep install --from-paths src --ignore-src -r -y`. Pass `--mujoco` to also run [`setup_mujoco_env.sh`](./setup_mujoco_env.sh) afterward:
+### `setup_jazzy_env.sh`
+Installs all required ROS 2 Jazzy system packages (`ros-jazzy-ros-gz`, `ros-jazzy-robot-localization`, `ros-jazzy-depthimage-to-laserscan`, `ros-jazzy-twist-mux`, `ros-jazzy-rmw-cyclonedds-cpp`, `ros-jazzy-rosbag2-storage-mcap`, `ros-jazzy-xacro`, `ros-jazzy-cv-bridge`, `ros-jazzy-plotjuggler-ros`, `python3-pytest`) and runs `rosdep update` + `rosdep install --from-paths src --ignore-src -r -y`. Pass `--mujoco` to also run [`setup_mujoco_env.sh`](./setup_mujoco_env.sh) afterward:
 
 ```bash
-./scripts/setup_humble_env.sh           # Default: ROS 2 Humble + Gazebo Fortress
-./scripts/setup_humble_env.sh --mujoco  # Also install optional MuJoCo dependencies
+./scripts/setup_jazzy_env.sh           # Default: ROS 2 Jazzy + Gazebo Harmonic
+./scripts/setup_jazzy_env.sh --mujoco  # Also install optional MuJoCo dependencies
 ```
 
 ### `setup_mujoco_env.sh`
-Standalone setup script for enabling `sim_backend:=mujoco` on an already-configured ROS 2 Humble (Ubuntu 22.04 / Python 3.10) machine:
+Standalone setup script for enabling `sim_backend:=mujoco` on an already-configured ROS 2 Jazzy (Ubuntu 24.04 / Python 3.12) machine:
 
 - Installs missing OpenGL libraries (`libegl1`, `libgl1`, `libglfw3`, plus `libosmesa6` when `OPTIMUS_MUJOCO_APT=1`) via `apt`.
-- Installs `mujoco>=3.2,<4.0` into user-site Python 3.10 (`python3 -m pip install --user --upgrade "mujoco>=3.2,<4.0"`) so `ros2 launch` imports it natively without a virtualenv wrapper.
+- Installs `mujoco>=3.2,<4.0` into user-site Python 3.12 (`python3 -m pip install --user --break-system-packages --upgrade "mujoco>=3.2,<4.0"`) so `ros2 launch` imports it natively without a virtualenv wrapper.
 - Runs an offscreen `mujoco.Renderer` smoke test (`MUJOCO_GL=egl`, falling back to `osmesa`).
 
 ```bash
@@ -60,7 +60,7 @@ Interactive terminal operator console that auto-detects active mode (`sim` via G
 **Keybindings:**
 - `[s]` **Start** — calls `/mission/start` (`std_srvs/srv/Trigger`)
 - `[x]` **Stop** — calls `/mission/stop` (zero velocity; engages E-stop in sim)
-- `[r]` **Reset / Next Run** — calls `/optimus/reset_run` (or local fallback: `/mission/stop`, `/sim/reset_pose` when running MuJoCo or `ign`/`gz` `set_pose` for Gazebo, `/set_pose`, `/world_model/reset`, `/eval/reset`, `/mission/reset`)
+- `[r]` **Reset / Next Run** — calls `/optimus/reset_run` (or local fallback: `/mission/stop`, `/sim/reset_pose` when running MuJoCo or `gz` `set_pose` for Gazebo, `/set_pose`, `/world_model/reset`, `/eval/reset`, `/mission/reset`)
 - `[p]` **Switch Profile** — loads `src/optimus_bringup/config/profiles/{safe,fast,turbo}.yaml` onto `/behavior_planner_node` and `/motion_controller_node`
 - `[v]` **Open RViz2 layout** — picks from `rviz.sh --list` and launches in background (`log/rviz_<layout>.log`)
 - `[d]` **Re-detect mode & task**
@@ -81,7 +81,7 @@ Launches any `.rviz` layout from `src/optimus_eval/rviz/` (or installed `optimus
 
 ## 4. L3 Simulation Verification Benches
 
-Each `run_l3_*.sh` script launches `optimus_bringup/sim_bringup.launch.py` in an isolated `dev_mode` so one subsystem can be tested against deterministic mocks. Gazebo Fortress (`sim_backend:=gazebo`) is the default; append `sim_backend:=mujoco` to any `run_l3_*.sh` command to run the same bench on MuJoCo.
+Each `run_l3_*.sh` script launches `optimus_bringup/sim_bringup.launch.py` in an isolated `dev_mode` so one subsystem can be tested against deterministic mocks. Gazebo Harmonic (`sim_backend:=gazebo`) is the default; append `sim_backend:=mujoco` to any `run_l3_*.sh` command to run the same bench on MuJoCo.
 
 ### `run_l3_estimation.sh`
 Tests `optimus_estimation` (`ekf_rl` or `wheel_only`) against `mock_trajectory_node` + `mock_controller_node` (`dev_mode:=estimation_only`, `auto_start:=true`, `trace:=true`).

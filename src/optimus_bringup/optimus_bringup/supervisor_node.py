@@ -71,10 +71,9 @@ def build_gazebo_teleport_command(
     y: float,
     z: float,
     yaw: float,
-    ign_bin: Optional[str] = None,
     gz_bin: Optional[str] = None,
 ) -> Optional[List[str]]:
-    """Build the ign/gz CLI command to snap robot_name back to spawn pose."""
+    """Build the gz CLI command to snap robot_name back to spawn pose."""
     qz = math.sin(0.5 * yaw)
     qw = math.cos(0.5 * yaw)
     pose_req = (
@@ -83,18 +82,8 @@ def build_gazebo_teleport_command(
         f'orientation: {{x: 0.0, y: 0.0, z: {qz}, w: {qw}}}'
     )
 
-    ign_path = ign_bin if ign_bin is not None else shutil.which('ign')
     gz_path = gz_bin if gz_bin is not None else shutil.which('gz')
 
-    if ign_path:
-        return [
-            ign_path, 'service',
-            '-s', f'/world/{world_name}/set_pose',
-            '--reqtype', 'ignition.msgs.Pose',
-            '--reptype', 'ignition.msgs.Boolean',
-            '--timeout', '1500',
-            '--req', pose_req,
-        ]
     if gz_path:
         return [
             gz_path, 'service',

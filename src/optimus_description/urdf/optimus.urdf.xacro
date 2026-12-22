@@ -181,7 +181,7 @@
 
   <link name="camera_optical_frame"/>
 
-  <!-- Gazebo Fortress simulation plugins & sensors -->
+  <!-- Gazebo Harmonic simulation plugins & sensors -->
   <xacro:include filename="$(find optimus_description)/urdf/optimus_gazebo.xacro"/>
 
 </robot>

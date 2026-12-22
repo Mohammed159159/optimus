@@ -23,15 +23,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 sudo apt update
 sudo apt install -y \
-  ros-humble-ros-gz \
-  ros-humble-robot-localization \
-  ros-humble-depthimage-to-laserscan \
-  ros-humble-twist-mux \
-  ros-humble-rmw-cyclonedds-cpp \
-  ros-humble-rosbag2-storage-mcap \
-  ros-humble-xacro \
-  ros-humble-cv-bridge \
-  ros-humble-plotjuggler-ros \
+  ros-jazzy-ros-gz \
+  ros-jazzy-robot-localization \
+  ros-jazzy-depthimage-to-laserscan \
+  ros-jazzy-twist-mux \
+  ros-jazzy-rmw-cyclonedds-cpp \
+  ros-jazzy-rosbag2-storage-mcap \
+  ros-jazzy-xacro \
+  ros-jazzy-cv-bridge \
+  ros-jazzy-plotjuggler-ros \
   python3-pytest
 rosdep update
 rosdep install --from-paths src --ignore-src -r -y

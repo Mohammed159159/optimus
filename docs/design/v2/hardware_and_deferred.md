@@ -1,6 +1,6 @@
 # Postponed Hardware Notes, Commissioning Ladder (L4–L6) & Deferred Deliverables
 
-Milestone 1 focuses strictly on the ROS 2 Humble simulation stack and software skeleton. Everything below is deliberately deferred until the skeleton is anchored—and recorded here so zero critical hardware, safety, or grading requirements are lost when Milestone 2 and final deliverables begin.
+Milestone 1 focuses strictly on the ROS 2 Jazzy simulation stack and software skeleton. Everything below is deliberately deferred until the skeleton is anchored—and recorded here so zero critical hardware, safety, or grading requirements are lost when Milestone 2 and final deliverables begin.
 
 ---
 
@@ -13,10 +13,10 @@ When transitioning from Gazebo to the physical AMR (PDF §3 & §6), create `src/
 - **Swap readiness:** Because `obstacle_detector_node` publishes sensor-agnostic `/perception/obstacles` (`ObstacleArray`), if real-world RGB-D depth struggles with glossy/black bags or CPU load on the onboard computer, a 2D LiDAR (`/scan`) or ultrasonic array can still drop in with zero changes to `world_model_node`, `optimus_planning`, or `optimus_control`.
 
 ### 1.2 Onboard Compute Platform & OS / Docker Traps (PDF §3.2)
-Verify Ubuntu 22.04 / ROS 2 Humble compatibility **before** buying the compute board:
-- **Raspberry Pi 4 (4/8 GB):** Runs Ubuntu 22.04 Server + native ROS 2 Humble apt packages cleanly.
-- **Raspberry Pi 5:** Official Ubuntu 22.04 images do not natively support Pi 5 — run Ubuntu 24.04 + Docker container for ROS 2 Humble (or match distro).
-- **NVIDIA Jetson Nano (original 2/4 GB):** Officially maxes out at JetPack 4.6 (Ubuntu 18.04) — **cannot** `apt install ros-humble-*` natively without Docker or source build. **Jetson Orin Nano** supports JetPack 6 (Ubuntu 22.04) natively.
+Verify Ubuntu 24.04 / ROS 2 Jazzy compatibility **before** buying the compute board:
+- **Raspberry Pi 4 (4/8 GB):** Runs Ubuntu 24.04 Server + native ROS 2 Jazzy apt packages.
+- **Raspberry Pi 5:** Supported by official Ubuntu 24.04 images, so ROS 2 Jazzy apt packages install natively (no Docker needed).
+- **NVIDIA Jetson Nano (original 2/4 GB):** Officially maxes out at JetPack 4.6 (Ubuntu 18.04) — **cannot** `apt install ros-jazzy-*` natively without Docker or source build. **Jetson Orin Nano** on JetPack 6 is Ubuntu 22.04, so Jazzy also needs a Docker container or source build there.
 - **ESP32/Arduino + Wireless External Laptop:** High risk for RGB-D cameras! Uncompressed 640×480@30fps RGB + `32FC1` Depth requires `~30–50 MB/s`, which saturates university Wi-Fi and causes severe latency spikes. Strongly prefer **onboard compute** (Pi 4 / Orin Nano); if wireless offload is unavoidable, use a dedicated 5 GHz hotspot + compressed transport (`image_transport` MJPEG) and never ship raw depth frames over Wi-Fi.
 
 ### 1.3 Drivetrain, Low-Level Wheel PID & Firmware-Layer Watchdog

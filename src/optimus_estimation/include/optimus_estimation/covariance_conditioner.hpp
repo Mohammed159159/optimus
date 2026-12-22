@@ -36,7 +36,7 @@ struct CovarianceConditionerConfig
   std::array<double, 6> odom_pose_var{0.01, 0.01, 0.01, 0.01, 0.01, 0.01};
   std::array<double, 6> odom_twist_var{0.001, 0.0001, 0.001, 0.001, 0.001, 0.005};
   std::array<double, 3> imu_orientation_var{0.001, 0.001, 0.001};
-  // Gazebo Fortress IMU plugin injects stddev = 0.002 rad/s (var = 4e-6) on angular velocity
+  // Gazebo Harmonic IMU plugin injects stddev = 0.002 rad/s (var = 4e-6) on angular velocity
   // and stddev = 0.020 m/s^2 (var = 4e-4) on linear acceleration.
   std::array<double, 3> imu_angular_velocity_var{4.0e-6, 4.0e-6, 4.0e-6};
   std::array<double, 3> imu_linear_acceleration_var{4.0e-4, 4.0e-4, 4.0e-4};

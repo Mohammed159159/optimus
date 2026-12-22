@@ -25,6 +25,7 @@ echo "[record_bag] Drive Optimus via /cmd_vel_teleop and press Ctrl+C to finish.
 exec ros2 bag record \
   -s mcap \
   -o "${OUT_DIR}" \
+  --topics \
   /camera/image_raw \
   /camera/depth/image_raw \
   /camera/camera_info \

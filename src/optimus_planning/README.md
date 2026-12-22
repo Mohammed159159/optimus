@@ -1,6 +1,6 @@
 # `optimus_planning`
 
-9-state mission FSM and local trajectory generator for the **Optimus** ROS 2 Humble AMR stack, following [`docs/design/v2/architecture.md`](../../docs/design/v2/architecture.md), [`docs/design/v2/interfaces.md`](../../docs/design/v2/interfaces.md), [`docs/design/v2/mission_and_fsm.md`](../../docs/design/v2/mission_and_fsm.md), and [`docs/design/v2/implementation_notes.md`](../../docs/design/v2/implementation_notes.md).
+9-state mission FSM and local trajectory generator for the **Optimus** ROS 2 Jazzy AMR stack, following [`docs/design/v2/architecture.md`](../../docs/design/v2/architecture.md), [`docs/design/v2/interfaces.md`](../../docs/design/v2/interfaces.md), [`docs/design/v2/mission_and_fsm.md`](../../docs/design/v2/mission_and_fsm.md), and [`docs/design/v2/implementation_notes.md`](../../docs/design/v2/implementation_notes.md).
 
 ---
 
@@ -78,7 +78,7 @@ Covers 44 unit tests across [`test_mission_fsm.py`](test/test_mission_fsm.py) an
 ### Build & `colcon test`
 
 ```bash
-source /opt/ros/humble/setup.bash
+source /opt/ros/jazzy/setup.bash
 colcon build --packages-select optimus_planning --symlink-install
 source install/setup.bash
 colcon test --packages-select optimus_planning

@@ -1,6 +1,6 @@
 # `optimus_interfaces`
 
-Algorithm-agnostic ROS 2 message definitions (`v0.2.0`) for the **Optimus** ROS 2 Humble AMR stack, following [`docs/system.md`](../../docs/system.md), [`docs/design/v2/interfaces.md`](../../docs/design/v2/interfaces.md), and [`docs/design/v2/architecture.md`](../../docs/design/v2/architecture.md).
+Algorithm-agnostic ROS 2 message definitions (`v0.2.0`) for the **Optimus** ROS 2 Jazzy AMR stack, following [`docs/system.md`](../../docs/system.md), [`docs/design/v2/interfaces.md`](../../docs/design/v2/interfaces.md), and [`docs/design/v2/architecture.md`](../../docs/design/v2/architecture.md).
 
 ---
 
@@ -102,7 +102,7 @@ No custom `.srv` files are defined here; mission and reset orchestration uses st
 ## 5. Build & Verification (L2 Smoke Check)
 
 ```bash
-source /opt/ros/humble/setup.bash
+source /opt/ros/jazzy/setup.bash
 colcon build --packages-select optimus_interfaces --symlink-install
 source install/setup.bash
 

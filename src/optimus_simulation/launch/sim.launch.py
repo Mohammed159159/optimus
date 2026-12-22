@@ -48,7 +48,7 @@ def generate_launch_description():
     headless_arg = DeclareLaunchArgument(
         'headless',
         default_value='false',
-        description='Run Gazebo Fortress server headless (-s) without GUI',
+        description='Run Gazebo Harmonic server headless (-s) without GUI',
     )
     use_sim_time_arg = DeclareLaunchArgument(
         'use_sim_time',

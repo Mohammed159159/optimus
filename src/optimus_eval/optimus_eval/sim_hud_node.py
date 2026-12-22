@@ -214,7 +214,7 @@ class SimHudNode(Node):
             self._resetting = False
 
     def _teleport_to_start(self) -> None:
-        """Reset pose via /sim/reset_pose (MuJoCo) or Gazebo Fortress set_pose CLI."""
+        """Reset pose via /sim/reset_pose (MuJoCo) or Gazebo Harmonic set_pose CLI."""
         if self._sim_reset_client.wait_for_service(timeout_sec=0.2):
             future = self._sim_reset_client.call_async(Trigger.Request())
             deadline = time.monotonic() + 1.5
@@ -243,16 +243,7 @@ class SimHudNode(Node):
             f'orientation: {{x: 0.0, y: 0.0, z: {qz}, w: {qw}}}'
         )
 
-        if shutil.which('ign') is not None:
-            cmd = [
-                'ign', 'service',
-                '-s', f'/world/{world_name}/set_pose',
-                '--reqtype', 'ignition.msgs.Pose',
-                '--reptype', 'ignition.msgs.Boolean',
-                '--timeout', '1500',
-                '--req', pose_req,
-            ]
-        elif shutil.which('gz') is not None:
+        if shutil.which('gz') is not None:
             cmd = [
                 'gz', 'service',
                 '-s', f'/world/{world_name}/set_pose',
@@ -263,7 +254,7 @@ class SimHudNode(Node):
             ]
         else:
             self.get_logger().warn(
-                'Neither ign nor gz CLI found; reset evaluator counters only.'
+                'gz CLI not found; reset evaluator counters only.'
             )
             return
 
