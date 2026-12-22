@@ -111,10 +111,10 @@ def make_set_pose_request(x: float, y: float, yaw: float) -> SetPose.Request:
 
 
 class SupervisorNode(Node):
-    """Centralizes /optimus/reset_run orchestration and simulation E-stop unlock."""
+    """Centralizes /optimus/reset_run orchestration and the software E-stop."""
 
     def __init__(self) -> None:
-        """Declare parameters, services, clients, and optional sim E-stop publisher."""
+        """Declare parameters, services, clients, and optional E-stop publisher."""
         super().__init__('supervisor_node')
 
         self.declare_parameter('sim_mode', True)
@@ -175,7 +175,7 @@ class SupervisorNode(Node):
         self._estop_pub = None
         self._estop_timer = None
         self._status_sub = None
-        if self._sim_mode and self._manage_estop:
+        if self._manage_estop:
             estop_qos = QoSProfile(
                 reliability=ReliabilityPolicy.RELIABLE,
                 history=HistoryPolicy.KEEP_LAST,
@@ -204,7 +204,7 @@ class SupervisorNode(Node):
         self.get_logger().info(
             f'supervisor_node ready (sim_mode={self._sim_mode}, '
             f'sim_backend={self._sim_backend}, '
-            f'manage_estop={self._sim_mode and self._manage_estop}, task={self._task})'
+            f'manage_estop={self._manage_estop}, task={self._task})'
         )
 
     def _status_cb(self, msg: MissionStatus) -> None:

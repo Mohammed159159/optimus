@@ -12,6 +12,8 @@ State estimation package for the **Optimus** ROS 2 Jazzy AMR stack, following [`
 |---|---|---|
 | **`ekf_rl`** *(default)* | `sensor_covariance_node` + `ekf_filter_node` (`robot_localization::ekf_node`) | Fuses conditioned wheel velocities (`vx`, `vy=0`) and IMU gyro yaw rate (`vyaw`) in `two_d_mode: true` |
 | **`wheel_only`** | `wheel_odom_estimator_node` | Pure-C++17 RK2 midpoint wheel-odometry dead reckoning for A/B benchmarking against `ekf_rl` |
+
+On the robot, `joint_state_odom_node` (ESP32 `JointState` to `/wheel/odom`) and `imu_frame_node` (D435i IMU to `/imu/data`, rotated into `base_footprint` with gyro bias removed) supply the two topics Gazebo publishes in simulation. [`hw_bringup.launch.py`](../optimus_bringup/README.md) starts them.
 | **`custom_ekf`** | *Not implemented (fails fast)* | Explicitly deferred; see [Section 4](#4-custom_ekf-status-not-implemented) |
 
 ### Topic & Service Contract

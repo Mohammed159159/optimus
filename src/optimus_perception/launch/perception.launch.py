@@ -25,6 +25,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
@@ -48,6 +49,20 @@ def generate_launch_description():
         description='Obstacle detection algorithm (depth_roi | virtual_scan)',
     )
 
+    # Camera mount relative to base_footprint; must match the URDF.
+    camera_mount_args = [
+        DeclareLaunchArgument(
+            'camera_x', default_value='0.13', description='Camera X offset [m]'),
+        DeclareLaunchArgument(
+            'camera_z', default_value='0.18', description='Camera height above ground [m]'),
+        DeclareLaunchArgument(
+            'camera_pitch_deg', default_value='15.0', description='Camera downward pitch [deg]'),
+    ]
+    camera_mount = {
+        name: ParameterValue(LaunchConfiguration(name), value_type=float)
+        for name in ('camera_x', 'camera_z', 'camera_pitch_deg')
+    }
+
     task = LaunchConfiguration('task')
     use_sim_time = LaunchConfiguration('use_sim_time')
 
@@ -60,6 +75,7 @@ def generate_launch_description():
             params_file,
             {
                 'lane_algo': LaunchConfiguration('lane_algo'),
+                **camera_mount,
                 'use_sim_time': use_sim_time,
             },
         ],
@@ -74,6 +90,7 @@ def generate_launch_description():
             params_file,
             {
                 'obstacle_algo': LaunchConfiguration('obstacle_algo'),
+                **camera_mount,
                 'use_sim_time': use_sim_time,
             },
         ],
@@ -98,6 +115,7 @@ def generate_launch_description():
         use_sim_time_arg,
         lane_algo_arg,
         obstacle_algo_arg,
+        *camera_mount_args,
         lane_node,
         obstacle_node,
         world_model_node,

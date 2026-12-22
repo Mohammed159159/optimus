@@ -1,6 +1,6 @@
 # `optimus_bringup`
 
-Master simulation launch orchestration, `supervisor_node` (shared reset & simulation E-stop), and speed profile presets for the **Optimus** ROS 2 Jazzy AMR stack, following [`docs/design/v2/parallel_workflow.md`](../../docs/design/v2/parallel_workflow.md) and [`docs/design/v2/operator_workflow.md`](../../docs/design/v2/operator_workflow.md).
+Simulation and hardware launch orchestration, `supervisor_node` (shared reset & software E-stop), and speed profile presets for the **Optimus** ROS 2 Jazzy AMR stack, following [`docs/design/v2/parallel_workflow.md`](../../docs/design/v2/parallel_workflow.md) and [`docs/design/v2/operator_workflow.md`](../../docs/design/v2/operator_workflow.md).
 
 ---
 
@@ -58,7 +58,48 @@ Any value outside the 6 valid modes raises a fail-fast `RuntimeError`.
 
 ---
 
-## 2. Reset & Sim E-Stop Supervisor (`supervisor_node`)
+## 2. Hardware Launch (`launch/hw_bringup.launch.py`)
+
+Runs the stack on the robot with an ESP32 (micro-ROS over serial) and a RealSense D435i. Install dependencies first with [`scripts/setup_jetson_env.sh`](../../scripts/README.md).
+
+```bash
+# Wheels lifted: sensors, odometry and EKF only
+ros2 launch optimus_bringup hw_bringup.launch.py autonomy:=false
+
+# Full stack
+ros2 launch optimus_bringup hw_bringup.launch.py task:=1 profile:=safe serial_port:=/dev/ttyUSB0
+```
+
+**Keep the robot still for about 2 s after launch** while the gyro bias is measured. `/wheel/odom` is held back until then, so the planner cannot reach `READY` early.
+
+| Source | Node | Output |
+|---|---|---|
+| ESP32 `JointState` | `joint_state_odom_node` | `/wheel/odom` |
+| D435i IMU (`/camera/imu`, optical axes) | `imu_frame_node` | `/imu/data` in `base_footprint`, bias removed |
+| D435i colour and aligned depth | `realsense2_camera` ([`config/realsense.yaml`](config/realsense.yaml)) | `/camera/image_raw`, `/camera/depth/image_raw`, `/camera/camera_info` |
+
+### ESP32 Firmware Contract
+
+- **Publish `sensor_msgs/JointState`** on `/joint_states` (or set `joint_state_topic`). Fill `name` with `left_wheel_joint` and `right_wheel_joint` (or set `left_joint` / `right_joint`). Use radians and rad/s, positive when driving forward. Velocity is used if present, otherwise it is derived from position.
+- **Subscribe to `/cmd_vel`** as plain `geometry_msgs/Twist` and run the wheel PID.
+- **Stop the motors if no `/cmd_vel` arrives for 200 ms.** `twist_mux` goes silent rather than sending zeros when the E-stop locks, so this timeout is what stops the robot.
+- **Sync the clock** with `rmw_uros_sync_session()`. Without it, odometry uses arrival time and wheel TF is unavailable.
+
+### Main Arguments
+
+| Argument | Default | Description |
+|---|---|---|
+| `autonomy` | `true` | `false` skips perception, planning and control |
+| `serial_port`, `serial_baud` | `/dev/ttyUSB0`, `115200` | micro-ROS agent connection |
+| `wheel_radius`, `wheel_separation` | `0.035`, `0.215` | Measure these on the robot [m] |
+| `camera_x`, `camera_z`, `camera_pitch_deg` | `0.130`, `0.180`, `15.0` | Camera mount, applied to both the URDF and perception. Perception assumes the colour lens is on the robot's centre line |
+| `manage_estop` | `true` | Set `false` if the ESP32 publishes `/safety/estop_active`; one of them must, or `twist_mux` stays locked |
+
+Run with `--show-args` for the full list.
+
+---
+
+## 3. Reset & E-Stop Supervisor (`supervisor_node`)
 
 [`supervisor_node.py`](optimus_bringup/supervisor_node.py) runs under a `MultiThreadedExecutor` (`num_threads=4`) with a `MutuallyExclusiveCallbackGroup` for `/optimus/reset_run` and a `ReentrantCallbackGroup` for outgoing service clients, preventing service deadlocks.
 
@@ -75,23 +116,23 @@ Calling `/optimus/reset_run` executes the following sequence strictly in order (
 5. **`/eval/reset`** (`std_srvs/srv/Trigger`) — reset evaluator metrics
 6. **`/mission/reset`** (`std_srvs/srv/Trigger`) — return mission FSM to `READY` and clear `_estop_active`
 
-### Simulation `/safety/estop_active` Management
+### `/safety/estop_active` Management
 
-When both `sim_mode` and `manage_estop` are `true`, `supervisor_node` subscribes to `/mission/status` (`TRANSIENT_LOCAL`) and publishes `std_msgs/msg/Bool` on `/safety/estop_active` at `estop_rate_hz` (`10.0 Hz`):
+When `manage_estop` is `true`, `supervisor_node` subscribes to `/mission/status` (`TRANSIENT_LOCAL`) and publishes `std_msgs/msg/Bool` on `/safety/estop_active` at `estop_rate_hz` (`10.0 Hz`):
 
 - **Locked (`true`):** `STATE_STOPPED` or `STATE_ERROR`
 - **Unlocked (`false`):** Boot default, `STATE_READY`, `STATE_FOLLOW_RIGHT`, `STATE_SWITCH_LEFT`, `STATE_FOLLOW_LEFT`, `STATE_SWITCH_RIGHT`, `STATE_FINISH`, and after `/optimus/reset_run`
 - **Preserved:** `STATE_IDLE` retains the current E-stop state
 
-*(In `estimation_only`, and in `planning_only` when `mock_controller:=true`, `sim_bringup.launch.py` sets `manage_estop:=false` because `mock_controller_node` publishes `/safety/estop_active` directly. When `sim_mode:=false`, `supervisor_node` never publishes `/safety/estop_active` so physical hardware safety remains authoritative.)*
+*(In `estimation_only`, and in `planning_only` when `mock_controller:=true`, `sim_bringup.launch.py` sets `manage_estop:=false` because `mock_controller_node` publishes `/safety/estop_active` directly. This is a software stop only; it does not replace a physical power cutoff.)*
 
 ### Parameters
 
 | Parameter | Default | Description |
 |---|---|---|
-| `sim_mode` | `true` | Enable simulator teleport on reset and simulation E-stop management |
+| `sim_mode` | `true` | Teleport the simulated robot on reset |
 | `sim_backend` | `'gazebo'` | Active simulator backend (`'gazebo'` or `'mujoco'`); routes reset to `gz` `set_pose` or `/sim/reset_pose` |
-| `manage_estop` | `true` | Publish `/safety/estop_active` when `sim_mode` is `true` |
+| `manage_estop` | `true` | Publish `/safety/estop_active` |
 | `task` | `1` | Active task (`1` or `2`), selects `/world/task<task>_world/set_pose` |
 | `robot_name` | `'optimus'` | Gazebo entity name for reset teleport |
 | `spawn_x`, `spawn_y`, `spawn_z`, `spawn_yaw` | `0.0, 0.0, 0.01, 0.0` | Reset target pose |
@@ -99,7 +140,7 @@ When both `sim_mode` and `manage_estop` are `true`, `supervisor_node` subscribes
 
 ---
 
-## 3. Speed Profile Presets (`config/profiles/`)
+## 4. Speed Profile Presets (`config/profiles/`)
 
 `sim_bringup.launch.py` passes `config/profiles/<profile>.yaml` into both `planning.launch.py` and `control.launch.py` (`profile_params_file`). Each YAML uses leading-slash node FQNs (`/behavior_planner_node`, `/motion_controller_node`) so the same files work at launch time and via live `ros2 param load` / `scripts/run.sh` profile switching:
 
@@ -111,7 +152,7 @@ When both `sim_mode` and `manage_estop` are `true`, `supervisor_node` subscribes
 
 ---
 
-## 4. Verification
+## 5. Verification
 
 Run unit tests for `supervisor_node` pure helper logic ([`test/test_supervisor_logic.py`](test/test_supervisor_logic.py)):
 

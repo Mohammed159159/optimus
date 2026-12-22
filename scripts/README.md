@@ -37,20 +37,21 @@ Installs all required ROS 2 Jazzy system packages (`ros-jazzy-ros-gz`, `ros-jazz
 ```
 
 ### `setup_jetson_env.sh`
-Prepares an NVIDIA Jetson as the onboard computer. It needs **JetPack 7.x (Ubuntu 24.04)**; Orin boards need JetPack 7.2 or newer. It stops on JetPack 6 (Ubuntu 22.04), which has no Jazzy apt packages.
+Prepares an NVIDIA Jetson as the onboard computer for an ESP32 (micro-ROS) and a RealSense D435i. It needs **JetPack 7.x (Ubuntu 24.04)**; Orin boards need JetPack 7.2 or newer. It stops on JetPack 6 (Ubuntu 22.04), which has no Jazzy apt packages.
 
 - Adds the ROS 2 apt repository if missing, then installs `ros-base` and the autonomy, bag-recording and build dependencies.
+- Builds the micro-ROS agent, which has no Jazzy apt package, in `~/optimus_deps_ws` (change with `OPTIMUS_DEPS_WS`).
+- Builds librealsense there with its USB backend, because Jetson kernels lack the drivers the apt build needs to read the D435i IMU.
 - Skips Gazebo, MuJoCo, RViz and PlotJuggler, which belong on a workstation.
 - Stops rather than removing JetPack packages if apt finds a conflict.
 - Adds your user to the `dialout` and `video` groups for serial and camera access.
 
 ```bash
-./scripts/setup_jetson_env.sh --dry-run    # Check the board and print the commands
-./scripts/setup_jetson_env.sh              # Install
-./scripts/setup_jetson_env.sh --realsense  # Also install the RealSense driver
+./scripts/setup_jetson_env.sh --dry-run  # Check the board and print the commands
+./scripts/setup_jetson_env.sh            # Install
 ```
 
-The script installs dependencies only. The robot driver (`optimus_hardware`) and hardware launch file are still Milestone 2 work.
+Then start the robot with [`hw_bringup.launch.py`](../src/optimus_bringup/README.md#2-hardware-launch-launchhw_bringuplaunchpy).
 
 ### `setup_mujoco_env.sh`
 Standalone setup script for enabling `sim_backend:=mujoco` on an already-configured ROS 2 Jazzy (Ubuntu 24.04 / Python 3.12) machine:

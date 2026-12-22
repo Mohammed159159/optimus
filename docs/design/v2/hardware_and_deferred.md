@@ -4,9 +4,9 @@ Milestone 1 focuses strictly on the ROS 2 Jazzy simulation stack and software sk
 
 ---
 
-## 1. Milestone 2 Hardware Integration Notes (`optimus_hardware`)
+## 1. Milestone 2 Hardware Integration Notes
 
-When transitioning from Gazebo to the physical AMR (PDF §3 & §6), create `src/optimus_hardware/` implementing the **exact same ROS 2 topic boundary** (`/cmd_vel` subscriber, `/wheel/odom` publisher, `/imu/data` publisher, RGB-D camera topics) so zero autonomy code changes.
+The physical AMR keeps the **same ROS 2 topic boundary** as Gazebo (`/cmd_vel`, `/wheel/odom`, `/imu/data`, RGB-D camera topics), so no autonomy code changes. No separate `optimus_hardware` package is needed: the ESP32 runs micro-ROS, `realsense2_camera` drives the D435i, and `optimus_bringup/launch/hw_bringup.launch.py` starts them with two adapter nodes from `optimus_estimation`. See the [hardware launch and firmware contract](../../../src/optimus_bringup/README.md).
 
 ### 1.1 Sensor Stack & TA Approval Record
 - **Approved configuration:** RGB-D camera (TA-approved substitute covering both lane detection and obstacle detection under §3.3), IMU, and wheel encoders.

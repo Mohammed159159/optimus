@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Install Optimus runtime and build dependencies on an NVIDIA Jetson.
+# Install Optimus dependencies on an NVIDIA Jetson driving an ESP32 (micro-ROS)
+# and a RealSense D435i.
 #
 # Requires JetPack 7.x (Ubuntu 24.04, arm64): ROS 2 Jazzy has no apt packages
 # for the Ubuntu 22.04 used by JetPack 6. Gazebo, MuJoCo, RViz and PlotJuggler
@@ -8,19 +9,19 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: setup_jetson_env.sh [--realsense] [--dry-run]
+Usage: setup_jetson_env.sh [--dry-run]
 
-  --realsense  Also install the Intel RealSense camera driver
   --dry-run    Check the platform and print the commands without running them
   -h, --help   Show this help message
+
+The micro-ROS agent and librealsense are built in ~/optimus_deps_ws; set
+OPTIMUS_DEPS_WS to use another folder.
 EOF
 }
 
-REALSENSE=false
 DRY_RUN=false
 for arg in "$@"; do
   case "${arg}" in
-    --realsense) REALSENSE=true ;;
     --dry-run) DRY_RUN=true ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown argument: ${arg}" >&2; usage >&2; exit 2 ;;
@@ -51,6 +52,8 @@ apt_install() {
     || die "apt could not install the packages above. If it wanted to remove JetPack packages, resolve that conflict by hand and rerun."
 }
 
+DEPS_WS="${OPTIMUS_DEPS_WS:-${HOME}/optimus_deps_ws}"
+MICRO_ROS_AGENT_COMMIT=81c801d913ee5a763f200cf26a39b860a2c491e5  # jazzy branch
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # --- Platform checks ---------------------------------------------------------
@@ -92,14 +95,22 @@ PACKAGES=(
   build-essential
   cmake
   git
+  libssl-dev
+  libudev-dev
+  libusb-1.0-0-dev
+  pkg-config
   python3-colcon-common-extensions
   python3-numpy
   python3-opencv
   python3-pyqt5
   python3-rosdep
   python3-yaml
+  ros-jazzy-ament-cmake-gtest
+  ros-jazzy-ament-lint-auto
   ros-jazzy-cv-bridge
   ros-jazzy-image-transport-plugins
+  ros-jazzy-micro-ros-msgs
+  ros-jazzy-realsense2-camera
   ros-jazzy-rmw-cyclonedds-cpp
   ros-jazzy-robot-localization
   ros-jazzy-robot-state-publisher
@@ -110,9 +121,6 @@ PACKAGES=(
   ros-jazzy-visualization-msgs
   ros-jazzy-xacro
 )
-if [[ "${REALSENSE}" == "true" ]]; then
-  PACKAGES+=(ros-jazzy-realsense2-camera)
-fi
 apt_install "${PACKAGES[@]}"
 
 # Pick up any dependency later added to a package.xml, minus desktop/simulation.
@@ -125,6 +133,53 @@ run rosdep install --from-paths "${REPO_ROOT}/src" --ignore-src -y --rosdistro j
   --dependency-types build_export --dependency-types buildtool_export \
   --dependency-types exec \
   --skip-keys "ros_gz_bridge ros_gz_image ros_gz_sim rviz2"
+
+# --- Source builds -----------------------------------------------------------
+# Fetch one tag or commit into the dependency workspace.
+fetch_source() {
+  local name="$1" url="$2" ref="$3" dir="${DEPS_WS}/src/$1"
+  log "Fetching ${name} (${ref})..."
+  run git init -q "${dir}"
+  run git -C "${dir}" fetch -q --depth 1 "${url}" "${ref}"
+  run git -C "${dir}" checkout -q --detach FETCH_HEAD
+}
+
+# micro_ros_agent has no Jazzy apt package.
+fetch_source micro-ROS-Agent https://github.com/micro-ROS/micro-ROS-Agent.git "${MICRO_ROS_AGENT_COMMIT}"
+
+# Jetson kernels lack the HID sensor drivers through which the apt librealsense
+# reads the D435i IMU. Its USB backend (RSUSB) needs no kernel drivers. Build the
+# version the apt realsense2_camera is linked against, so it can stand in for it.
+if [[ "${DRY_RUN}" == "true" ]]; then
+  RS_VERSION="<installed version>"
+else
+  RS_VERSION="$(dpkg-query -W -f '${Version}' ros-jazzy-librealsense2)"
+  RS_VERSION="${RS_VERSION%%-*}"
+fi
+fetch_source librealsense https://github.com/IntelRealSense/librealsense.git "refs/tags/v${RS_VERSION}"
+as_root install -m 644 "${DEPS_WS}/src/librealsense/config/99-realsense-libusb.rules" /etc/udev/rules.d/
+as_root udevadm control --reload-rules
+as_root udevadm trigger
+
+# One package at a time with few jobs: 8 GB boards run out of memory otherwise.
+build_deps() {
+  cd "${DEPS_WS}"
+  set +u
+  source /opt/ros/jazzy/setup.bash
+  set -u
+  export MAKEFLAGS="${MAKEFLAGS:--j3}"
+  colcon build --executor sequential --packages-select librealsense2 --cmake-args \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib -DFORCE_RSUSB_BACKEND=ON \
+    -DBUILD_EXAMPLES=OFF -DBUILD_GRAPHICAL_EXAMPLES=OFF -DBUILD_GLSL_EXTENSIONS=OFF
+  colcon build --executor sequential --packages-select micro_ros_agent --cmake-args \
+    -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+}
+if [[ "${DRY_RUN}" == "true" ]]; then
+  echo "+ colcon build librealsense2 (RSUSB backend) and micro_ros_agent in ${DEPS_WS}"
+else
+  log "Building librealsense and the micro-ROS agent (this takes a while)..."
+  (build_deps)
+fi
 
 # --- Device access (serial MCU/IMU, USB camera) -------------------------------
 TARGET_USER="${SUDO_USER:-$(id -un)}"
@@ -139,7 +194,12 @@ if [[ "${DRY_RUN}" == "true" ]]; then
 fi
 set +u
 source /opt/ros/jazzy/setup.bash
+source "${DEPS_WS}/install/setup.bash"
 set -u
+ros2 pkg prefix micro_ros_agent >/dev/null || die "micro_ros_agent was not built."
+RS_DRIVER="$(ros2 pkg prefix realsense2_camera)/lib/librealsense2_camera.so"
+ldd "${RS_DRIVER}" | grep -q "librealsense2.*${DEPS_WS}" \
+  || die "realsense2_camera is not using the librealsense built in ${DEPS_WS}; the IMU may not work."
 python3 - <<'PY' || die "Python dependency check failed. A pip-installed numpy or opencv may be shadowing the apt version."
 import cv2
 import numpy as np
@@ -155,6 +215,8 @@ PY
 cat <<EOF
 [setup_jetson_env] Done. Log out and back in for serial/camera group access, then build:
   cd ${REPO_ROOT}
-  source /opt/ros/jazzy/setup.bash
+  source ${DEPS_WS}/install/setup.bash
   colcon build --symlink-install --parallel-workers 2 --cmake-args -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
+  source install/setup.bash
+  ros2 launch optimus_bringup hw_bringup.launch.py autonomy:=false
 EOF

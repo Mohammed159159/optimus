@@ -24,7 +24,7 @@ Split the `colcon` workspace (`src/`) into **9 thin, role-aligned packages** so 
 - `docs/design/v2/` — Authoritative design specification (including [`parallel_workflow.md`](./parallel_workflow.md); v1 archived under `docs/design/v1/`).
 - `scripts/` — `setup_jazzy_env.sh` (reproducible apt/`rosdep` install), `run.sh` (interactive `[s]`/`[x]`/`[r]`/`[p]`/`[t]`/`[v]`/`[q]` mission, profile, task, and RViz console for sim & hardware), `rviz.sh` (layout picker from `optimus_eval/rviz/` with automatic sim/wall-time detection), `record_bag.sh`, and `replay_bag.sh`.
 - `matlab/` *(deferred)* — Optional MATLAB/Simulink bonus models & comparison scripts (§5.7).
-- `src/optimus_hardware/` *(deferred to Milestone 2)* — Physical robot driver, udev rules, and MCU serial/micro-ROS bridge.
+- Hardware needs no extra package: `optimus_bringup/launch/hw_bringup.launch.py` runs the micro-ROS agent, `realsense2_camera`, and the `optimus_estimation` adapter nodes.
 
 > **Why this C++ / Python split works:** C++17 in `optimus_control` and `optimus_estimation` delivers jitter-free `50–100 Hz` execution and clean `TrackerBase` polymorphism. Python in `optimus_perception` and `optimus_planning` enables rapid OpenCV/NumPy/FSM iteration and effortless walkthroughs during the §8 code defense. Any CPU-bound perception node can later be rewritten in C++ behind the exact same topic contract.
 

@@ -1,0 +1,23 @@
+# Intel RealSense D435i settings used by hw_bringup.launch.py.
+/**:
+  ros__parameters:
+    camera_name: camera
+    device_type: d435i
+    enable_color: true
+    enable_depth: true
+    enable_infra1: false
+    enable_infra2: false
+    rgb_camera:
+      color_profile: 640x480x30
+    depth_module:
+      depth_profile: 640x480x30
+    # Obstacle detection uses the colour intrinsics, so depth must be aligned to colour.
+    align_depth:
+      enable: true
+    enable_gyro: true
+    enable_accel: true
+    gyro_fps: 200
+    # 1 = copy: publish each gyro sample at once instead of waiting to interpolate accel.
+    unite_imu_method: 1
+    # The driver default (0.01) makes the EKF yaw rate lag; this suits the D435i gyro.
+    angular_velocity_cov: 1.0e-5
