@@ -16,7 +16,7 @@ When transitioning from Gazebo to the physical AMR (PDF §3 & §6), create `src/
 Verify Ubuntu 24.04 / ROS 2 Jazzy compatibility **before** buying the compute board:
 - **Raspberry Pi 4 (4/8 GB):** Runs Ubuntu 24.04 Server + native ROS 2 Jazzy apt packages.
 - **Raspberry Pi 5:** Supported by official Ubuntu 24.04 images, so ROS 2 Jazzy apt packages install natively (no Docker needed).
-- **NVIDIA Jetson Nano (original 2/4 GB):** Officially maxes out at JetPack 4.6 (Ubuntu 18.04) — **cannot** `apt install ros-jazzy-*` natively without Docker or source build. **Jetson Orin Nano** on JetPack 6 is Ubuntu 22.04, so Jazzy also needs a Docker container or source build there.
+- **NVIDIA Jetson Nano (original 2/4 GB):** Officially maxes out at JetPack 4.6 (Ubuntu 18.04) — **cannot** `apt install ros-jazzy-*` natively without Docker or source build. **Jetson Orin Nano** on JetPack 7.2 or newer is Ubuntu 24.04, so Jazzy apt packages install natively (run `scripts/setup_jetson_env.sh`). JetPack 6 is Ubuntu 22.04 and would need a container or source build.
 - **ESP32/Arduino + Wireless External Laptop:** High risk for RGB-D cameras! Uncompressed 640×480@30fps RGB + `32FC1` Depth requires `~30–50 MB/s`, which saturates university Wi-Fi and causes severe latency spikes. Strongly prefer **onboard compute** (Pi 4 / Orin Nano); if wireless offload is unavoidable, use a dedicated 5 GHz hotspot + compressed transport (`image_transport` MJPEG) and never ship raw depth frames over Wi-Fi.
 
 ### 1.3 Drivetrain, Low-Level Wheel PID & Firmware-Layer Watchdog

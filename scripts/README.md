@@ -15,6 +15,7 @@ See [`docs/system.md`](../docs/system.md) and the v2 design specs:
 |---|---|---|
 | [`setup_jazzy_env.sh`](./setup_jazzy_env.sh) | Install ROS 2 Jazzy apt packages & `rosdep` dependencies (optional `--mujoco`) | Fresh machine / container setup before `colcon build` |
 | [`setup_mujoco_env.sh`](./setup_mujoco_env.sh) | Install OpenGL libs + user-site `mujoco>=3.2,<4.0` and verify offscreen rendering | Standalone MuJoCo setup on an existing ROS 2 Jazzy machine |
+| [`setup_jetson_env.sh`](./setup_jetson_env.sh) | Install ROS 2 Jazzy, runtime & build dependencies on a Jetson (no simulators or desktop tools) | Preparing the onboard computer before `colcon build` |
 | [`run.sh`](./run.sh) | Interactive operator console (`start`, `stop`, `reset`, `profile`, `rviz`) | Driving Task 1/2 runs in simulation (Gazebo or MuJoCo) or on hardware |
 | [`rviz.sh`](./rviz.sh) | Launch an `optimus_eval/rviz/*.rviz` layout with auto `use_sim_time` | Inspecting simulation or hardware topics in RViz2 |
 | [`run_l3_estimation.sh`](./run_l3_estimation.sh) | One-command Estimation L3 bench (`ekf_rl` / `wheel_only`) | Testing or CI-verifying `optimus_estimation` |
@@ -34,6 +35,22 @@ Installs all required ROS 2 Jazzy system packages (`ros-jazzy-ros-gz`, `ros-jazz
 ./scripts/setup_jazzy_env.sh           # Default: ROS 2 Jazzy + Gazebo Harmonic
 ./scripts/setup_jazzy_env.sh --mujoco  # Also install optional MuJoCo dependencies
 ```
+
+### `setup_jetson_env.sh`
+Prepares an NVIDIA Jetson as the onboard computer. It needs **JetPack 7.x (Ubuntu 24.04)**; Orin boards need JetPack 7.2 or newer. It stops on JetPack 6 (Ubuntu 22.04), which has no Jazzy apt packages.
+
+- Adds the ROS 2 apt repository if missing, then installs `ros-base` and the autonomy, bag-recording and build dependencies.
+- Skips Gazebo, MuJoCo, RViz and PlotJuggler, which belong on a workstation.
+- Stops rather than removing JetPack packages if apt finds a conflict.
+- Adds your user to the `dialout` and `video` groups for serial and camera access.
+
+```bash
+./scripts/setup_jetson_env.sh --dry-run    # Check the board and print the commands
+./scripts/setup_jetson_env.sh              # Install
+./scripts/setup_jetson_env.sh --realsense  # Also install the RealSense driver
+```
+
+The script installs dependencies only. The robot driver (`optimus_hardware`) and hardware launch file are still Milestone 2 work.
 
 ### `setup_mujoco_env.sh`
 Standalone setup script for enabling `sim_backend:=mujoco` on an already-configured ROS 2 Jazzy (Ubuntu 24.04 / Python 3.12) machine:
