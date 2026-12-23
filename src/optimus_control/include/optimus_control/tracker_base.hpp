@@ -64,7 +64,7 @@ struct ControlLimits
   double a_max{2.0};
   double alpha_max{6.0};
   double v_deadband{0.0};
-  double robot_width{0.240};
+  double robot_width{0.306};
   double safety_margin{0.020};
 
   double effectiveHalfWidth() const

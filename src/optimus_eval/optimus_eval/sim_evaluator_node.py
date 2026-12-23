@@ -54,14 +54,15 @@ class SimEvaluatorNode(Node):
 
         self.declare_parameter('task', 1)
         self.declare_parameter('footprint_mode', 'wheels')
-        self.declare_parameter('wheel_separation', 0.215)
-        self.declare_parameter('wheel_width', 0.025)
-        self.declare_parameter('wheel_radius', 0.035)
-        self.declare_parameter('chassis_length', 0.280)
-        self.declare_parameter('chassis_width', 0.180)
-        self.declare_parameter('chassis_center_x', 0.080)
-        self.declare_parameter('caster_x', 0.180)
-        self.declare_parameter('caster_radius', 0.015)
+        self.declare_parameter('wheel_separation', 0.273)
+        self.declare_parameter('wheel_width', 0.033)
+        self.declare_parameter('wheel_radius', 0.0418)
+        self.declare_parameter('chassis_length', 0.371)
+        self.declare_parameter('chassis_width', 0.228)
+        self.declare_parameter('chassis_center_x', 0.109)
+        self.declare_parameter('caster_x', 0.2088)
+        self.declare_parameter('caster_y', 0.083)
+        self.declare_parameter('caster_radius', 0.0105)
         self.declare_parameter('tape_width', 0.020)
         self.declare_parameter('tape_x_min', -0.50)
         self.declare_parameter('tape_x_max', 10.50)
@@ -82,6 +83,7 @@ class SimEvaluatorNode(Node):
             chassis_width=float(self.get_parameter('chassis_width').value),
             chassis_center_x=float(self.get_parameter('chassis_center_x').value),
             caster_x=float(self.get_parameter('caster_x').value),
+            caster_y=float(self.get_parameter('caster_y').value),
             caster_radius=float(self.get_parameter('caster_radius').value),
             tape_width=float(self.get_parameter('tape_width').value),
             tape_x_min=float(self.get_parameter('tape_x_min').value),

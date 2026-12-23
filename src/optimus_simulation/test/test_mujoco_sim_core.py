@@ -117,12 +117,12 @@ def test_rgbd_rendering_and_obstacle_depth() -> None:
         assert depth.shape == (480, 640)
         assert depth.dtype == np.float32
 
-        # Upper-center crop where obstacle_1_box (x=4.0) projects in 15-deg pitched camera
-        center_depth = depth[108:130, 308:332]
+        # Upper-center crop where obstacle_1_box (x=4.0) projects in 18-deg pitched camera
+        center_depth = depth[96:109, 312:336]
         finite = center_depth[np.isfinite(center_depth)]
         assert finite.size > 50
         min_d = float(np.min(finite))
-        assert 3.6 < min_d < 4.0
+        assert 3.35 < min_d < 3.60  # (3.88 - 0.292) * cos(18 deg) = 3.41
     finally:
         sim.close()
 

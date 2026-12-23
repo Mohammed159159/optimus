@@ -52,15 +52,18 @@ def generate_launch_description():
     # Camera mount relative to base_footprint; must match the URDF.
     camera_mount_args = [
         DeclareLaunchArgument(
-            'camera_x', default_value='0.13', description='Camera X offset [m]'),
+            'camera_x', default_value='0.292', description='Camera X offset [m]'),
         DeclareLaunchArgument(
-            'camera_z', default_value='0.18', description='Camera height above ground [m]'),
+            'camera_y', default_value='0.0325',
+            description='Colour lens Y offset, left of the centre line [m]'),
         DeclareLaunchArgument(
-            'camera_pitch_deg', default_value='15.0', description='Camera downward pitch [deg]'),
+            'camera_z', default_value='0.153', description='Camera height above ground [m]'),
+        DeclareLaunchArgument(
+            'camera_pitch_deg', default_value='18.0', description='Camera downward pitch [deg]'),
     ]
     camera_mount = {
         name: ParameterValue(LaunchConfiguration(name), value_type=float)
-        for name in ('camera_x', 'camera_z', 'camera_pitch_deg')
+        for name in ('camera_x', 'camera_y', 'camera_z', 'camera_pitch_deg')
     }
 
     task = LaunchConfiguration('task')

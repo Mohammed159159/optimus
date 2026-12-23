@@ -74,7 +74,7 @@ class DebugVizNode(Node):
         super().__init__('debug_viz_node')
 
         self.declare_parameter('task', 2)
-        self.declare_parameter('robot_width', 0.24)
+        self.declare_parameter('robot_width', 0.306)
         self.declare_parameter('safety_margin', 0.02)
         self.declare_parameter('lane_width', 0.40)
         self.declare_parameter('publish_rate_hz', 10.0)

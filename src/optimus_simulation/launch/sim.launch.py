@@ -22,7 +22,11 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import (
+    AppendEnvironmentVariable,
+    DeclareLaunchArgument,
+    IncludeLaunchDescription,
+)
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, PythonExpression
@@ -244,6 +248,10 @@ def generate_launch_description():
         }],
     )
 
+    # Gazebo resolves package://optimus_description/meshes from this path.
+    mesh_path = AppendEnvironmentVariable(
+        'GZ_SIM_RESOURCE_PATH', os.path.dirname(desc_pkg))
+
     return LaunchDescription([
         sim_backend_arg,
         task_arg,
@@ -254,6 +262,7 @@ def generate_launch_description():
         spawn_x_arg,
         spawn_y_arg,
         spawn_yaw_arg,
+        mesh_path,
         robot_description_launch,
         gz_sim_launch,
         spawn_robot_node,

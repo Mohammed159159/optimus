@@ -56,7 +56,7 @@ class MockEnvironmentNode(Node):
         self.declare_parameter('publish_rate_hz', 20.0)
         # Tape leaves the camera's near ROI when base_footprint is this far before tape end.
         self.declare_parameter('tape_length_m', 10.0)
-        self.declare_parameter('camera_near_roi_offset_m', 0.40)
+        self.declare_parameter('camera_near_roi_offset_m', 0.50)
 
         self._task = int(self.get_parameter('task').value)
         self._detection_range_m = float(self.get_parameter('detection_range_m').value)

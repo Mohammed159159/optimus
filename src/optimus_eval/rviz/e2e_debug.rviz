@@ -70,7 +70,12 @@ Visualization Manager:
           Alpha: 1
           Show Axes: false
           Show Trail: false
-        caster_wheel_link:
+        left_caster_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        right_caster_link:
           Alpha: 1
           Show Axes: false
           Show Trail: false
@@ -111,7 +116,9 @@ Visualization Manager:
           Value: true
         camera_optical_frame:
           Value: true
-        caster_wheel_link:
+        left_caster_link:
+          Value: true
+        right_caster_link:
           Value: true
         imu_link:
           Value: true
@@ -133,7 +140,9 @@ Visualization Manager:
               camera_link:
                 camera_optical_frame:
                   {}
-              caster_wheel_link:
+              left_caster_link:
+                {}
+              right_caster_link:
                 {}
               imu_link:
                 {}

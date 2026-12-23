@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
-  <!-- Surface friction: high grip on drive wheels, near-zero on passive caster -->
+  <!-- Surface friction: high grip on drive wheels, near-zero on ball casters -->
   <gazebo reference="left_wheel_link">
     <mu1>1.0</mu1>
     <mu2>1.0</mu2>
@@ -12,7 +12,12 @@
     <mu2>1.0</mu2>
   </gazebo>
 
-  <gazebo reference="caster_wheel_link">
+  <gazebo reference="left_caster_link">
+    <mu1>0.01</mu1>
+    <mu2>0.01</mu2>
+  </gazebo>
+
+  <gazebo reference="right_caster_link">
     <mu1>0.01</mu1>
     <mu2>0.01</mu2>
   </gazebo>

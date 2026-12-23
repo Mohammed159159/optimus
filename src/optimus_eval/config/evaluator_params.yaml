@@ -2,14 +2,15 @@ sim_evaluator_node:
   ros__parameters:
     task: 1
     footprint_mode: "wheels"       # "wheels" (PDF 7.2) or "chassis" (strict envelope)
-    wheel_separation: 0.215
-    wheel_width: 0.025
-    wheel_radius: 0.035
-    chassis_length: 0.280
-    chassis_width: 0.180
-    chassis_center_x: 0.080
-    caster_x: 0.180
-    caster_radius: 0.015
+    wheel_separation: 0.273
+    wheel_width: 0.033
+    wheel_radius: 0.0418
+    chassis_length: 0.371
+    chassis_width: 0.228
+    chassis_center_x: 0.109
+    caster_x: 0.2088
+    caster_y: 0.083
+    caster_radius: 0.0105
     tape_width: 0.020
     tape_x_min: -0.50
     tape_x_max: 10.50
