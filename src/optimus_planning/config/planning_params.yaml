@@ -31,6 +31,16 @@ behavior_planner_node:
     switch_heading_tol_rad: 0.10
     switch_fallback_extra_m: 0.30     # force completion after L_switch + this of travel
 
+    # Lane search (/mission/start while no lane is locked): turn in place, never drive
+    search_turn_rate: 0.4             # [rad/s]
+    search_angle_rad: 0.9             # sweep this far to each side
+    search_face_tol_rad: 0.09         # turn to within this of the lane direction before READY
+    start_face_tol_rad: 0.17          # start more tilted than this: turn in place before driving
+    # Lane not seen before finish_arm_x: slow down, then STOPPED
+    lane_lost_slow_s: 0.5
+    lane_lost_speed: 0.25             # [m/s]
+    lane_lost_stop_s: 2.0
+
     # Local trajectory generator (core/trajectory_generator_base.py)
     horizon_m: 2.5                    # lookahead horizon [m] (> pure-pursuit lookahead & L_switch)
     ds_m: 0.05                        # longitudinal waypoint spacing [m]

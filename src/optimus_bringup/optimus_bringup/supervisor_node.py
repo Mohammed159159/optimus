@@ -45,6 +45,7 @@ _DRIVE_AND_READY_STATES = (
     MissionStatus.STATE_FOLLOW_LEFT,
     MissionStatus.STATE_SWITCH_RIGHT,
     MissionStatus.STATE_FINISH,
+    MissionStatus.STATE_SEARCH_LANE,
 )
 
 

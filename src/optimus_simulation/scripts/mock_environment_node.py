@@ -152,6 +152,10 @@ class MockEnvironmentNode(Node):
         msg.left_tape_detected = not past_tape_end
         msg.right_tape_detected = not past_tape_end
         msg.tape_lost_frames = self._tape_lost_frames
+        msg.lane_locked = True
+        msg.lane_age_s = 0.0
+        msg.tape_d = [(i - 0.5) * 0.40 for i in range(msg.num_lanes + 1)]
+        msg.tape_measured = [not past_tape_end] * (msg.num_lanes + 1)
         msg.right_lane_blocked = any(
             o.lane_id in (Obstacle.LANE_RIGHT, Obstacle.LANE_BOTH) and o.x_front > progress_s
             for o in obstacles

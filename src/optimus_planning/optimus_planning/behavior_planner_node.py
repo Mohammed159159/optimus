@@ -47,7 +47,6 @@ from optimus_planning.core.trajectory_generator_base import (
     _track_to_odom,
     create_trajectory_generator,
     ObstacleCorridor,
-    odom_to_track_lateral,
     TrajectoryGeneratorConfig,
     TrajectoryPointData,
 )
@@ -71,6 +70,7 @@ class BehaviorPlannerNode(Node):
         self.declare_parameter('target_speed', 1.0)
         self.declare_parameter('plan_rate_hz', 20.0)
         self.declare_parameter('input_timeout_s', 0.5)
+        self.declare_parameter('lane_lost_speed', 0.25)
 
         # Every MissionFSMConfig field is a ROS parameter with the dataclass default.
         defaults = MissionFSMConfig()
@@ -85,6 +85,7 @@ class BehaviorPlannerNode(Node):
         self._planner_algo = str(self.get_parameter('planner_algo').value)
         self._target_speed = float(self.get_parameter('target_speed').value)
         plan_rate_hz = float(self.get_parameter('plan_rate_hz').value)
+        self._lane_lost_speed = float(self.get_parameter('lane_lost_speed').value)
         self._input_timeout_s = float(self.get_parameter('input_timeout_s').value)
 
         self._fsm = MissionFSM(fsm_cfg)
@@ -199,6 +200,8 @@ class BehaviorPlannerNode(Node):
             progress_s=env.progress_s,
             lane_width=env.lane_width,
             tape_lost_frames=env.tape_lost_frames,
+            lane_locked=env.lane_locked,
+            lane_age_s=env.lane_age_s,
             obstacles=[
                 ObstacleSnapshot(
                     id=o.id,
@@ -227,6 +230,7 @@ class BehaviorPlannerNode(Node):
             speed=odom.twist.twist.linear.x,
             lateral_offset=lateral,
             heading_error=heading_error,
+            yaw=yaw,
         )
 
     def _plan_loop(self) -> None:
@@ -259,27 +263,28 @@ class BehaviorPlannerNode(Node):
         traj.header.stamp = now_msg
         traj.header.frame_id = 'odom'
         traj.mode = int(self._fsm.current_trajectory_mode())
-        traj.target_speed = (
-            0.0
-            if traj.mode in (LocalTrajectory.MODE_STOP, LocalTrajectory.MODE_FINISH)
-            else self._target_speed
-        )
+        if self._fsm.state in RUNNING_STATES:
+            traj.target_speed = (
+                min(self._target_speed, self._lane_lost_speed)
+                if self._fsm.lane_lost
+                else self._target_speed
+            )
+        traj.turn_rate = float(self._fsm.turn_rate)
+        if self._latest_env is not None:
+            traj.track_heading = float(self._latest_env.track_heading)
 
         viz_path = Path()
         viz_path.header = traj.header
 
         env_msg = self._latest_env
-        if env_msg is not None and traj.mode != LocalTrajectory.MODE_STOP:
+        if env_msg is not None and traj.mode not in (
+            LocalTrajectory.MODE_STOP, LocalTrajectory.MODE_SEARCH
+        ):
             obstacles: List[ObstacleCorridor] = [
                 ObstacleCorridor(
                     x_front=float(o.x_front),
                     length=float(o.length),
-                    d_center=odom_to_track_lateral(
-                        float(o.x_front) + 0.5 * float(o.length),
-                        float(o.y_center),
-                        float(env_msg.track_y_offset),
-                        float(env_msg.track_heading),
-                    ),
+                    d_center=float(o.y_center),      # already a track-frame lateral offset
                     width=float(o.width),
                     lane_id=int(o.lane_id),
                     confirmed=bool(o.confirmed),
@@ -298,6 +303,7 @@ class BehaviorPlannerNode(Node):
                 switch_start_s=self._fsm.switch_start_s,
                 switch_length_m=self._fsm.switch_length_m,
                 obstacles=obstacles,
+                tape_d=[float(d) for d in env_msg.tape_d],
             )
             traj.points = [self._to_msg_point(pt) for pt in pts]
             viz_path.poses = [self._to_pose_stamped(pt, traj.header) for pt in pts]

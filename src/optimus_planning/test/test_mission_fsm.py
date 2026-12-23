@@ -403,3 +403,95 @@ def test_backstop_fires_mid_switch():
     assert fsm.state == S.SWITCH_LEFT
     fsm.step(_env(10.40), RobotSnapshot(speed=1.0, lateral_offset=0.2))
     assert fsm.state == S.FINISH
+
+
+# ----------------------------------------------------------------- lane search / loss
+def _blind(age=1000.0, locked=False):
+    env = _env(0.0)
+    env.lane_locked, env.lane_age_s = locked, age
+    return env
+
+
+def test_not_ready_and_not_moving_until_lane_is_locked():
+    """Fresh inputs without a lane stay IDLE and never turn on their own."""
+    fsm = MissionFSM()
+    for _ in range(50):
+        fsm.step(_blind())
+        assert fsm.state == S.IDLE and fsm.turn_rate == 0.0
+    env = _blind(age=0.0, locked=True)
+    fsm.step(env)
+    assert fsm.state == S.READY
+
+
+def test_search_sweeps_both_sides_then_gives_up():
+    """START without a lane turns left, right, back to the start, and returns to IDLE."""
+    fsm = MissionFSM()
+    fsm.step(_blind())
+    assert fsm.request_start() and fsm.state == S.SEARCH_LANE
+    yaw, seen = 3.0, []                                   # crosses the +-pi wrap on purpose
+    for _ in range(2000):
+        fsm.step(_blind(), RobotSnapshot(yaw=yaw))
+        if fsm.state != S.SEARCH_LANE:
+            break
+        assert fsm.current_trajectory_mode() == TrajectoryMode.SEARCH
+        yaw += fsm.turn_rate / RATE_HZ
+        seen.append(yaw - 3.0)
+    assert fsm.state == S.IDLE and fsm.turn_rate == 0.0
+    assert max(seen) == pytest.approx(0.9, abs=0.1) and min(seen) == pytest.approx(-0.9, abs=0.1)
+    assert abs(seen[-1]) < 0.1
+
+
+def test_search_holds_still_then_faces_lane_then_ready():
+    """Lane in view: stop turning so it can lock, turn to face it, then READY."""
+    fsm = MissionFSM()
+    fsm.step(_blind())
+    fsm.request_start()
+    fsm.step(_blind())
+    assert fsm.turn_rate != 0.0
+    fsm.step(_blind(age=0.05))
+    assert fsm.turn_rate == 0.0
+    fsm.step(_blind(age=0.05, locked=True), RobotSnapshot(heading_error=0.5))
+    assert fsm.state == S.SEARCH_LANE and fsm.turn_rate < 0.0     # nose left: turn right
+    fsm.step(_blind(age=0.05, locked=True), RobotSnapshot(heading_error=0.02))
+    assert fsm.state == S.READY and fsm.turn_rate == 0.0
+
+
+def test_stop_interrupts_search_and_start_restarts_it():
+    """The operator can stop the search; stale inputs are an ERROR."""
+    fsm = MissionFSM()
+    fsm.step(_blind())
+    fsm.request_start()
+    fsm.request_stop()
+    assert fsm.state == S.STOPPED and fsm.current_trajectory_mode() == TrajectoryMode.STOP
+    assert fsm.request_start() and fsm.state == S.SEARCH_LANE
+    fsm.step(_blind(), sensors_healthy=False)
+    assert fsm.state == S.ERROR
+
+
+def test_lost_lane_slows_then_stops_but_not_at_the_finish():
+    """No lane for 0.5 s: slow; 2 s: STOPPED (resumable); ignored where the tape ends."""
+    fsm = _running_fsm(task_mode=1)
+    env = _env(4.0)
+    env.lane_age_s = 1.0
+    fsm.step(env)
+    assert fsm.state == S.FOLLOW_RIGHT and fsm.lane_lost
+    env.lane_age_s = 2.1
+    fsm.step(env)
+    assert fsm.state == S.STOPPED
+    assert fsm.request_start() and fsm.state == S.FOLLOW_RIGHT
+    end = _env(9.3)
+    end.lane_age_s = 3.0
+    fsm.step(end)
+    assert fsm.state == S.FOLLOW_RIGHT and not fsm.lane_lost
+
+
+def test_tilted_start_turns_in_place_before_driving():
+    """START from READY at 20 deg faces the lane first, then runs without a second START."""
+    fsm = MissionFSM()
+    fsm.step(_env(0.0), RobotSnapshot(heading_error=0.35))
+    assert fsm.state == S.READY
+    assert fsm.request_start() and fsm.state == S.SEARCH_LANE
+    fsm.step(_env(0.0), RobotSnapshot(heading_error=0.35))
+    assert fsm.current_trajectory_mode() == TrajectoryMode.SEARCH and fsm.turn_rate < 0.0
+    fsm.step(_env(0.0), RobotSnapshot(heading_error=0.05))
+    assert fsm.state == S.FOLLOW_RIGHT

@@ -50,6 +50,7 @@ STATE_PILLS = {
     MissionStatus.STATE_FOLLOW_LEFT: ('RACING', 'active'),
     MissionStatus.STATE_SWITCH_RIGHT: ('RACING', 'active'),
     MissionStatus.STATE_FINISH: ('FINISHED', 'ok'),
+    MissionStatus.STATE_SEARCH_LANE: ('SEARCHING', 'active'),
 }
 
 

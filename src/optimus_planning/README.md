@@ -1,6 +1,6 @@
 # `optimus_planning`
 
-9-state mission FSM and local trajectory generator for the **Optimus** ROS 2 Jazzy AMR stack, following [`docs/design/v2/architecture.md`](../../docs/design/v2/architecture.md), [`docs/design/v2/interfaces.md`](../../docs/design/v2/interfaces.md), [`docs/design/v2/mission_and_fsm.md`](../../docs/design/v2/mission_and_fsm.md), and [`docs/design/v2/implementation_notes.md`](../../docs/design/v2/implementation_notes.md).
+10-state mission FSM and local trajectory generator for the **Optimus** ROS 2 Jazzy AMR stack, following [`docs/design/v2/architecture.md`](../../docs/design/v2/architecture.md), [`docs/design/v2/interfaces.md`](../../docs/design/v2/interfaces.md), [`docs/design/v2/mission_and_fsm.md`](../../docs/design/v2/mission_and_fsm.md), and [`docs/design/v2/implementation_notes.md`](../../docs/design/v2/implementation_notes.md).
 
 ---
 
@@ -10,13 +10,13 @@
 
 | Layer | Location | Responsibility | ROS 2 Imports |
 |---|---|---|---|
-| **Level 1 — Algorithm Core** | [`optimus_planning/core/`](optimus_planning/core) | 9-state `MissionFSM` and swappable S-curve / lane-keep trajectory generators | **Zero `rclpy` imports** |
+| **Level 1 — Algorithm Core** | [`optimus_planning/core/`](optimus_planning/core) | 10-state `MissionFSM` and swappable S-curve / lane-keep trajectory generators | **Zero `rclpy` imports** |
 | **Level 2 — ROS 2 Wrapper** | [`behavior_planner_node.py`](optimus_planning/behavior_planner_node.py) | Input staleness watchdog, 20 Hz planning loop, 10 Hz `TransientLocal` status, `/mission/*` services, live `target_speed` parameter updates, and RViz visualization | `rclpy`, `nav_msgs`, `optimus_interfaces`, `std_srvs` |
 
 ### Core Modules (`optimus_planning/core/`)
 
-- [`mission_fsm.py`](optimus_planning/core/mission_fsm.py): Implements `MissionFSM`, `MissionFSMConfig`, `MissionState` (9 states: `IDLE`, `READY`, `STOPPED`, `ERROR`, `FOLLOW_RIGHT`, `SWITCH_LEFT`, `FOLLOW_LEFT`, `SWITCH_RIGHT`, `FINISH`), `TrajectoryMode`, `Lane`, and `PassLock`:
-  - **Lifecycle:** Auto-arms `IDLE -> READY` when inputs are healthy; `/mission/start` transitions `READY -> FOLLOW_RIGHT` (or resumes from `STOPPED`, reverting an interrupted `SWITCH_*` back to its source lane to re-decide); stale inputs transition `READY` or running states to sticky `ERROR`; `/mission/reset` returns to `IDLE`.
+- [`mission_fsm.py`](optimus_planning/core/mission_fsm.py): Implements `MissionFSM`, `MissionFSMConfig`, `MissionState` (10 states: `SEARCH_LANE`, `IDLE`, `READY`, `STOPPED`, `ERROR`, `FOLLOW_RIGHT`, `SWITCH_LEFT`, `FOLLOW_LEFT`, `SWITCH_RIGHT`, `FINISH`), `TrajectoryMode`, `Lane`, and `PassLock`:
+  - **Lifecycle:** Auto-arms `IDLE -> READY` when inputs are healthy and the lane is locked; with no lane, `/mission/start` turns the robot in place (`SEARCH_LANE`) until it finds and faces one; `/mission/start` transitions `READY -> FOLLOW_RIGHT` (or resumes from `STOPPED`, reverting an interrupted `SWITCH_*` back to its source lane to re-decide); stale inputs transition `READY` or running states to sticky `ERROR`; `/mission/reset` returns to `IDLE`.
   - **Obstacle-triggered Task 2 switching:** Triggers lane changes strictly on confirmed obstacles inside the speed-adaptive window `d_trigger(v) = L_switch(v) + trigger_margin_m`, where `L_switch(v) = clamp(v * switch_time_s, switch_length_min_m, switch_length_max_m)`.
   - **Safety gates:** Checks adjacent-lane clearance over `[s - clearance_behind_m, s + L_switch + clearance_ahead_m]` and enforces `PassLock` until the passed obstacle's rear edge is `pass_clearance_margin_m` behind the rear axle.
   - **Gated two-signal finish rule:** Arms at `finish_arm_x`, measures rollout `tape_end_rollout_m` from the first lost frame once `finish_tape_lost_frames` is reached (when `use_tape_end_finish` is enabled), and enforces an odometry backstop at `track_length_m + finish_overshoot_x`.
@@ -59,7 +59,7 @@
 
 | Component | Status | Notes |
 |---|---|---|
-| `MissionFSM` (9 states) | **Implemented** | Full lifecycle, Task 1 & 2 obstacle-triggered switching, pass-clearance locks, gated two-signal finish rule |
+| `MissionFSM` (10 states) | **Implemented** | Full lifecycle, Task 1 & 2 obstacle-triggered switching, pass-clearance locks, gated two-signal finish rule |
 | `quintic_spline`, `cubic_spline`, `step_offset` | **Implemented** | All three `TrajectoryGeneratorBase` strategies and raw corridor bound narrowing are implemented and tested |
 | `behavior_planner_node` | **Implemented** | 20 Hz planning loop, 10 Hz `TransientLocal` status, `/mission/*` services, live `target_speed` updates, RViz `Path` & `d_trigger` markers |
 

@@ -19,14 +19,17 @@
 # THE SOFTWARE.
 
 """
-Pure-Python 9-state Mission FSM (zero rclpy imports).
+Pure-Python 10-state Mission FSM (zero rclpy imports).
 
 Implements docs/design/v2/mission_and_fsm.md and implementation_notes.md §4.2:
 
-* Lifecycle (§1.4): IDLE -> READY automatically once inputs are fresh,
+* Lifecycle (§1.4): IDLE -> READY automatically once inputs are fresh AND the lane is locked,
   /mission/start -> FOLLOW_RIGHT, /mission/stop -> STOPPED, start from STOPPED
   resumes the previous FOLLOW_* lane (an interrupted SWITCH_* reverts to its
   source lane and re-decides), /mission/reset -> IDLE.
+* No lane in view: /mission/start in IDLE turns the robot in place (SEARCH_LANE) until the
+  lane is locked and faced, then READY.  The robot never turns before the operator starts it.
+* Lane lost before the finish area: slow down, then STOPPED.
 * Task 2 lane switches are triggered strictly by confirmed obstacles inside the
   speed-adaptive window d_trigger(v) = L_switch(v) + margin (never by fixed x).
 * Adjacent-lane clearance check and pass-clearance lock (back-to-back safety).
@@ -38,6 +41,7 @@ the track frame from the run origin.
 
 from dataclasses import dataclass, field
 from enum import IntEnum
+import math
 from typing import List, Optional
 
 
@@ -53,6 +57,7 @@ class MissionState(IntEnum):
     FOLLOW_LEFT = 6
     SWITCH_RIGHT = 7
     FINISH = 8
+    SEARCH_LANE = 9
 
 
 class TrajectoryMode(IntEnum):
@@ -63,6 +68,7 @@ class TrajectoryMode(IntEnum):
     SWITCH_LEFT = 2
     SWITCH_RIGHT = 3
     FINISH = 4
+    SEARCH = 5
 
 
 class Lane(IntEnum):
@@ -110,6 +116,16 @@ class MissionFSMConfig:
     switch_lateral_tol_m: float = 0.05
     switch_heading_tol_rad: float = 0.10
     switch_fallback_extra_m: float = 0.30
+    # Lane search: sweep +angle, -angle, back to the start heading
+    search_turn_rate: float = 0.4          # [rad/s]
+    search_angle_rad: float = 0.9
+    search_face_tol_rad: float = 0.09      # facing the lane well enough
+    start_face_tol_rad: float = 0.17       # start more tilted than this: turn in place first
+    search_lane_seen_s: float = 0.3        # lane_age_s below this: hold still so it can lock
+    search_max_hold_ticks: int = 40        # keep turning if it still does not lock
+    # Lane lost while driving (ignored from finish_arm_x on, where the tape ends)
+    lane_lost_slow_s: float = 0.5
+    lane_lost_stop_s: float = 2.0
 
 
 @dataclass
@@ -135,6 +151,8 @@ class EnvSnapshot:
     progress_s: float
     lane_width: float = 0.40
     tape_lost_frames: int = 0
+    lane_locked: bool = True
+    lane_age_s: float = 0.0
     obstacles: List[ObstacleSnapshot] = field(default_factory=list)
 
 
@@ -145,6 +163,7 @@ class RobotSnapshot:
     speed: float = 0.0
     lateral_offset: float = 0.0
     heading_error: float = 0.0
+    yaw: float = 0.0                       # in odom, for the search sweep
 
 
 @dataclass
@@ -160,6 +179,10 @@ def _blocks(obstacle_lane: int, lane: Lane) -> bool:
     return obstacle_lane == lane or obstacle_lane == Lane.BOTH
 
 
+def _wrap(angle: float) -> float:
+    return math.atan2(math.sin(angle), math.cos(angle))
+
+
 def _other(lane: Lane) -> Lane:
     return Lane.LEFT if lane == Lane.RIGHT else Lane.RIGHT
 
@@ -169,7 +192,7 @@ _SWITCH_INTO = {Lane.LEFT: MissionState.SWITCH_LEFT, Lane.RIGHT: MissionState.SW
 
 
 class MissionFSM:
-    """Deterministic 9-state Mission FSM for Task 1 and Task 2."""
+    """Deterministic 10-state Mission FSM for Task 1 and Task 2."""
 
     def __init__(self, config: Optional[MissionFSMConfig] = None) -> None:
         """Initialize FSM in STATE_IDLE."""
@@ -178,6 +201,10 @@ class MissionFSM:
         self.status_message = 'Initialized in IDLE (waiting for fresh inputs)'
         self._sensors_healthy = False
         self._resume_state: Optional[MissionState] = None
+        self.lane_lost = False             # running without a recent lane: drive slowly
+        self.turn_rate = 0.0               # yaw rate command while SEARCH_LANE [rad/s]
+        self._heading_error = 0.0
+        self._begin_sweep()
         self._clear_run_memory()
 
     # ------------------------------------------------------------------ helpers
@@ -188,6 +215,13 @@ class MissionFSM:
         self._switch_lock_id: Optional[int] = None
         self.tape_end_s: Optional[float] = None
         self._tape_end_confirmed = False
+
+    def _begin_sweep(self) -> None:
+        self._search_yaw: Optional[float] = None
+        self._search_turned = 0.0
+        self._search_leg = 0
+        self._search_hold = 0
+        self._run_after_facing = False
 
     def _set(self, state: MissionState, message: str) -> None:
         self.state = state
@@ -223,16 +257,21 @@ class MissionFSM:
         if not self._sensors_healthy:
             self.status_message = 'Start rejected: inputs not healthy'
             return False
+        if self.state == MissionState.IDLE:            # healthy but still IDLE: no lane locked
+            self._begin_sweep()
+            self._set(MissionState.SEARCH_LANE, 'Turning in place to find the lane')
+            return True
         if self.state == MissionState.READY:
-            self._clear_run_memory()
-            self._set(MissionState.FOLLOW_RIGHT, 'Running task')
+            self._start_run()
             return True
         if self.state == MissionState.STOPPED and self._resume_state is not None:
             resume = self._resume_state
             self._resume_state = None
             if resume == MissionState.READY:
-                self._clear_run_memory()
-                self._set(MissionState.FOLLOW_RIGHT, 'Running task')
+                self._start_run()
+            elif resume == MissionState.SEARCH_LANE:
+                self._begin_sweep()
+                self._set(MissionState.SEARCH_LANE, 'Turning in place to find the lane')
             elif resume in (MissionState.SWITCH_LEFT, MissionState.SWITCH_RIGHT):
                 # Interrupted switch: revert to the source lane and re-decide next tick.
                 source = Lane.RIGHT if resume == MissionState.SWITCH_LEFT else Lane.LEFT
@@ -250,12 +289,24 @@ class MissionFSM:
         self.status_message = f'Start rejected in {self.state.name}'
         return False
 
+    def _start_run(self) -> None:
+        """Begin a run; a strongly tilted robot first turns to face the lane."""
+        self._clear_run_memory()
+        if abs(self._heading_error) > self.config.start_face_tol_rad:
+            # Driving off at this angle would push a wheel over the tape.
+            self._begin_sweep()
+            self._run_after_facing = True
+            self._set(MissionState.SEARCH_LANE, 'Turning in place to face the lane')
+        else:
+            self._set(MissionState.FOLLOW_RIGHT, 'Running task')
+
     def request_stop(self) -> bool:
         """Transition to STOPPED (immediate zero velocity), remembering resume state."""
         if self.state in (MissionState.IDLE, MissionState.ERROR, MissionState.STOPPED):
             self.status_message = f'Stop: already holding zero velocity in {self.state.name}'
             return True
-        resumable = self.state == MissionState.READY or self.state in RUNNING_STATES
+        resumable = (self.state in (MissionState.READY, MissionState.SEARCH_LANE)
+                     or self.state in RUNNING_STATES)
         self._resume_state = self.state if resumable else None
         self._set(MissionState.STOPPED, f'Stopped by operator (from {self.state.name})')
         return True
@@ -273,6 +324,7 @@ class MissionFSM:
             MissionState.FOLLOW_LEFT: TrajectoryMode.LANE_KEEP,
             MissionState.SWITCH_RIGHT: TrajectoryMode.SWITCH_RIGHT,
             MissionState.FINISH: TrajectoryMode.FINISH,
+            MissionState.SEARCH_LANE: TrajectoryMode.SEARCH,
         }
         return mapping[self.state]
 
@@ -286,21 +338,33 @@ class MissionFSM:
         healthy = sensors_healthy and env is not None
         self._sensors_healthy = healthy
         robot = robot or RobotSnapshot()
+        self.turn_rate = 0.0
+        self.lane_lost = False
+        self._heading_error = robot.heading_error
 
         if self.state == MissionState.IDLE:
-            if healthy:
+            if healthy and env.lane_locked:
                 self._set(MissionState.READY, 'Armed in READY')
+            elif healthy and not self.status_message.startswith('Lane not found'):
+                self.status_message = 'No lane found yet: START turns the robot to look for it'
             return self.state
 
         if not healthy:
-            if self.state == MissionState.READY or self.state in RUNNING_STATES:
+            if self.state in (MissionState.READY, MissionState.SEARCH_LANE, *RUNNING_STATES):
                 self._set(MissionState.ERROR, 'Upstream sensor/world_model timeout')
+            return self.state
+
+        if self.state == MissionState.SEARCH_LANE:
+            self._search_lane(env, robot)
             return self.state
 
         if self.state not in RUNNING_STATES:
             return self.state
 
         if self._check_finish(env):
+            return self.state
+
+        if self._check_lane_lost(env):
             return self.state
 
         if self.config.task_mode == 2:
@@ -310,6 +374,56 @@ class MissionFSM:
             else:
                 self._check_switch_trigger(env, robot)
         return self.state
+
+    # ------------------------------------------------------------ lane search
+    def _search_lane(self, env: EnvSnapshot, robot: RobotSnapshot) -> None:
+        cfg = self.config
+        if env.lane_locked:
+            err = robot.heading_error
+            if abs(err) <= cfg.search_face_tol_rad:
+                if self._run_after_facing:
+                    self._set(MissionState.FOLLOW_RIGHT, 'Running task')
+                else:
+                    self._set(MissionState.READY, 'Lane found: armed in READY')
+                return
+            rate = min(cfg.search_turn_rate, max(0.15, 1.5 * abs(err)))
+            self.turn_rate = -math.copysign(rate, err)
+            self.status_message = 'Turning in place to face the lane'
+            return
+
+        if self._search_yaw is not None:
+            self._search_turned += _wrap(robot.yaw - self._search_yaw)
+        self._search_yaw = robot.yaw
+
+        if env.lane_age_s > cfg.search_lane_seen_s:
+            self._search_hold = 0
+        elif self._search_hold < cfg.search_max_hold_ticks:
+            self._search_hold += 1                     # lane in view: hold still while it locks
+            return
+
+        targets = (cfg.search_angle_rad, -cfg.search_angle_rad, 0.0)
+        error = targets[self._search_leg] - self._search_turned
+        if abs(error) <= 0.05:
+            self._search_leg += 1
+            if self._search_leg == len(targets):
+                self._set(MissionState.IDLE,
+                          'Lane not found: place the robot in the lane, or START to retry')
+                return
+            error = targets[self._search_leg] - self._search_turned
+        self.turn_rate = math.copysign(cfg.search_turn_rate, error)
+
+    def _check_lane_lost(self, env: EnvSnapshot) -> bool:
+        """Slow down (lane_lost), then stop, when the lane is not seen before the finish."""
+        cfg = self.config
+        if env.progress_s >= cfg.finish_arm_x:
+            return False
+        self.lane_lost = env.lane_age_s > cfg.lane_lost_slow_s
+        if env.lane_age_s <= cfg.lane_lost_stop_s:
+            return False
+        self._resume_state = self.state
+        self._set(MissionState.STOPPED,
+                  f'Lane lost for {env.lane_age_s:.1f} s at s={env.progress_s:.2f} m')
+        return True
 
     # ------------------------------------------------------------ finish rule
     def _check_finish(self, env: EnvSnapshot) -> bool:

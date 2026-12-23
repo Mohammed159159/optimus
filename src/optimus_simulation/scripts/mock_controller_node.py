@@ -243,7 +243,8 @@ class MockControllerNode(Node):
 
         self._maybe_auto_start()
 
-        stop_modes = (LocalTrajectory.MODE_STOP, LocalTrajectory.MODE_FINISH)
+        stop_modes = (LocalTrajectory.MODE_STOP, LocalTrajectory.MODE_FINISH,
+                      LocalTrajectory.MODE_SEARCH)
         if self._mode is None:
             v_target = 0.0
         elif self._mode in stop_modes:

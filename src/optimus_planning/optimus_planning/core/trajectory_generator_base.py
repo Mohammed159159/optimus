@@ -118,17 +118,19 @@ class TrajectoryGeneratorBase(ABC):
         current_lane: int,
         num_lanes: int,
         obstacles: Sequence[ObstacleCorridor],
+        tape_d: Sequence[float] = (),
     ) -> Tuple[float, float]:
         """Compute raw physical (left_bound, right_bound) clearance at (s, d)."""
+        # Tape positions right to left: measured by the world model when available.
+        n_tapes = max(num_lanes, 2 if current_lane == Lane.LEFT else 1) + 1
+        tapes = list(tape_d) if len(tape_d) == n_tapes else [
+            (i - 0.5) * lane_w for i in range(n_tapes)]
         if mode in (TrajectoryMode.SWITCH_LEFT, TrajectoryMode.SWITCH_RIGHT) and num_lanes >= 2:
-            d_min = -0.5 * lane_w
-            d_max = 1.5 * lane_w
+            d_min, d_max = tapes[0], tapes[2]
         elif current_lane == Lane.LEFT:
-            d_min = 0.5 * lane_w
-            d_max = 1.5 * lane_w
+            d_min, d_max = tapes[1], tapes[2]
         else:
-            d_min = -0.5 * lane_w
-            d_max = 0.5 * lane_w
+            d_min, d_max = tapes[0], tapes[1]
 
         x_margin = self._config.obstacle_x_margin_m
         y_margin = self._config.obstacle_y_margin_m
@@ -163,6 +165,7 @@ class TrajectoryGeneratorBase(ABC):
         switch_start_s: Optional[float] = None,
         switch_length_m: Optional[float] = None,
         obstacles: Sequence[ObstacleCorridor] = (),
+        tape_d: Sequence[float] = (),
     ) -> List[TrajectoryPointData]:
         """Generate an ordered horizon of TrajectoryPointData strictly in odom."""
         if mode == TrajectoryMode.STOP:
@@ -227,6 +230,7 @@ class TrajectoryGeneratorBase(ABC):
                 current_lane=current_lane,
                 num_lanes=num_lanes,
                 obstacles=obstacles,
+                tape_d=tape_d,
             )
             points.append(
                 TrajectoryPointData(

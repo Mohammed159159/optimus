@@ -344,3 +344,19 @@ def test_corridor_bounds_raw_and_obstacle_narrowing():
     assert pt_obs.right_bound == pytest.approx(pt_obs.y - 0.10, abs=1e-9)
     assert pt_obs.left_bound == pytest.approx(0.60 - pt_obs.y, abs=1e-9)
     assert all(pt.left_bound >= 0.0 and pt.right_bound >= 0.0 for pt in obs_pts)
+
+
+def test_corridor_uses_measured_tapes():
+    """Bounds follow the measured tape positions; a wrong count falls back to nominal."""
+    gen = create_trajectory_generator('quintic_spline')
+
+    def first(mode=TrajectoryMode.LANE_KEEP, lane=Lane.RIGHT, tapes=(-0.21, 0.18, 0.59)):
+        return gen.generate(mode, 1.0, 0.0, 0.0, 0.0, 0.40, current_lane=lane, num_lanes=2,
+                            switch_start_s=0.0, switch_length_m=1.5, tape_d=tapes)[0]
+
+    assert first().left_bound == pytest.approx(0.18)
+    assert first().right_bound == pytest.approx(0.21)
+    assert first(lane=Lane.LEFT).left_bound == pytest.approx(0.19)
+    assert first(lane=Lane.LEFT).right_bound == pytest.approx(0.22)
+    assert first(mode=TrajectoryMode.SWITCH_LEFT).left_bound == pytest.approx(0.59)
+    assert first(tapes=()).left_bound == pytest.approx(0.20)

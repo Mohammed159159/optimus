@@ -47,6 +47,7 @@ STATE_NAMES = {
     MissionStatus.STATE_FOLLOW_LEFT: 'FOLLOW_LEFT',
     MissionStatus.STATE_SWITCH_RIGHT: 'SWITCH_RIGHT',
     MissionStatus.STATE_FINISH: 'FINISH',
+    MissionStatus.STATE_SEARCH_LANE: 'SEARCH_LANE',
 }
 
 MODE_NAMES = {
@@ -55,6 +56,7 @@ MODE_NAMES = {
     LocalTrajectory.MODE_SWITCH_LEFT: 'SWITCH_LEFT',
     LocalTrajectory.MODE_SWITCH_RIGHT: 'SWITCH_RIGHT',
     LocalTrajectory.MODE_FINISH: 'FINISH',
+    LocalTrajectory.MODE_SEARCH: 'SEARCH',
 }
 
 # Required in-order state sequence per task (extra states are tolerated).

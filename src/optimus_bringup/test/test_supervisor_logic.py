@@ -46,6 +46,7 @@ def test_next_estop_state_clears_on_ready_and_driving() -> None:
         MissionStatus.STATE_FOLLOW_LEFT,
         MissionStatus.STATE_SWITCH_RIGHT,
         MissionStatus.STATE_FINISH,
+        MissionStatus.STATE_SEARCH_LANE,
     ):
         assert next_estop_state(state, True) is False
 
