@@ -2,12 +2,12 @@
 # Interactive mission, profile, and RViz operator console for Optimus AMR.
 # Works identically across Gazebo simulation and physical hardware by auto-detecting
 # the active mode (supervisor_node sim_mode, then /clock / processes) and task (/mission/status), delegating resets
-# to /optimus/reset_run and speed profile switches to supervisor_node, which owns
-# the profiles, so it also works from an operator PC without them.
+# to /optimus/reset_run (supervisor_node), and switching speed profiles live.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+PROFILE_DIR="${WS_DIR}/src/optimus_bringup/config/profiles"
 
 set +u
 ROS_SETUP="/opt/ros/${ROS_DISTRO:-jazzy}/setup.bash"
@@ -64,14 +64,18 @@ detect_task() {
 }
 
 detect_profile() {
-  # supervisor_node publishes the active profile, latched.
-  local detected
-  detected="$(timeout 4 ros2 topic echo --once /optimus/profile std_msgs/msg/String \
-    --qos-reliability reliable --qos-durability transient_local 2>/dev/null \
-    | awk '/^data:/ {print $2; exit}' || true)"
-  if [[ -n "${detected}" ]]; then
-    PROFILE="${detected}"
-  fi
+  local speed name
+  speed="$(timeout 4 ros2 param get /behavior_planner_node target_speed 2>/dev/null \
+    | awk '/value is:/ {print $NF}' || true)"
+  [[ -n "${speed}" ]] || return 0
+  for name in safe fast turbo; do
+    if awk -v s="${speed}" '$1 == "target_speed:" && $2 + 0 == s + 0 {found = 1}
+        END {exit !found}' "${PROFILE_DIR}/${name}.yaml"; then
+      PROFILE="${name}"
+      return 0
+    fi
+  done
+  PROFILE="custom (${speed} m/s)"
 }
 
 refresh_state() {
@@ -176,15 +180,17 @@ do_reset() {
 }
 
 apply_profile() {
-  local chosen="$1" out
-  echo "[run.sh] Asking supervisor_node for speed profile '${chosen}'..."
-  out="$(timeout 10 ros2 param set /supervisor_node profile "${chosen}" 2>&1 || true)"
-  if grep -q "successful" <<< "${out}"; then
-    PROFILE="${chosen}"
-    echo "[run.sh] Active profile -> ${PROFILE}"
-  else
-    echo "[run.sh] Profile unchanged (${PROFILE}): ${out:-supervisor_node not running}"
+  local chosen="$1"
+  local yaml_path="${PROFILE_DIR}/${chosen}.yaml"
+  if [[ ! -f "${yaml_path}" ]]; then
+    echo "[run.sh] ERROR: Profile YAML not found: ${yaml_path}"
+    return 1
   fi
+  echo "[run.sh] Loading speed profile '${chosen}'..."
+  ros2 param load /behavior_planner_node "${yaml_path}" || true
+  ros2 param load /motion_controller_node "${yaml_path}" || true
+  PROFILE="${chosen}"
+  echo "[run.sh] Active profile -> ${PROFILE}"
 }
 
 do_profile() {
@@ -240,7 +246,7 @@ print_menu() {
   echo "  [s] Start (/mission/start)"
   echo "  [x] Stop  (/mission/stop — zero vel, engages software E-stop)"
   echo "  [r] Reset / Next Run (/optimus/reset_run)"
-  echo "  [p] Switch Profile (safe / fast / turbo, applied by supervisor_node)"
+  echo "  [p] Switch Profile (safe / fast / turbo — live param load)"
   echo "  [v] Open RViz2 layout (from optimus_eval/rviz/)"
   echo "  [i] Robot status (mission, E-stop, ESP32, odometry, camera)"
   echo "  [d] Re-detect mode, task & profile"

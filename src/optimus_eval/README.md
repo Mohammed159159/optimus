@@ -82,7 +82,7 @@ Wraps `SimulationEvaluatorCore` for Gazebo runs (configured via [`config/evaluat
 |---|---|
 | **START / STOP** | Calls `/mission/start` and `/mission/stop` (`std_srvs/srv/Trigger`) asynchronously |
 | **RESET** | Calls `/optimus/reset_run` (supervisor); if unavailable (standalone `sim.launch.py`), falls back to Gazebo `set_pose` teleport (`gz`) + `/eval/reset` |
-| **SAFE / FAST / TURBO** | Sets the `profile` parameter of `supervisor_node`, which applies the preset to the planner and controller (see [`optimus_bringup`](../optimus_bringup/README.md#speed-profiles)). The highlighted button follows `/optimus/profile`, so it shows the profile actually in use and snaps back if a switch is rejected. No profile files are needed on the HUD's machine |
+| **SAFE / FAST / TURBO** | Loads `optimus_bringup/config/profiles/<profile>.yaml` via `load_profile_parameters` and applies it live via `SetParameters` on `/behavior_planner_node` and `/motion_controller_node` |
 | **RViz Launcher** | Dropdown populated from `share/optimus_eval/rviz/*.rviz` (defaults to `e2e_debug.rviz`) + **RVIZ** button spawning `rviz2` with `use_sim_time:=true` |
 | **Scoreboard & Confetti** | Live timer, personal `BEST`, status pill (`READY` / `RACING` / `FINISHED`), touch/collision counters with `-(touches // 3)` penalty, cm clearances, and finish confetti |
 
@@ -99,7 +99,7 @@ Physical hardware has no `/ground_truth/odom`, so Milestone 2 separates hardware
   - The same window and controls as `sim_hud_node`: `HwHudNode` subclasses `SimHudNode` and replaces only the data sources and metric rows. Change the shared window in `sim_hud_node.py`.
   - Shows mission state, planner message, timer, progress, speed, ESP32 link (`/wheel_states`), camera (`/camera/camera_info`), and E-stop lock. Tape touches and collisions are not scored, since there is no ground truth.
   - RESET only calls `/optimus/reset_run`. Put the robot back at the start line first.
-  - Runs on an operator PC on the same `ROS_DOMAIN_ID` as the robot, started by [`optimus_operator`](../optimus_operator/README.md): `ros2 launch optimus_operator operator.launch.py`.
+  - Started by `hw_bringup.launch.py`; from a laptop on the same `ROS_DOMAIN_ID`, use `ros2 run optimus_eval hw_hud_node`.
   - *TODO(milestone2):* battery voltage, once the firmware publishes it.
 
 ---

@@ -18,30 +18,25 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 
-"""Shared mission reset orchestrator, speed profile switcher and E-stop supervisor node."""
+"""Shared mission reset orchestrator and sim E-stop supervisor node."""
 
 import math
 import shutil
 import subprocess
 import threading
 import time
-from typing import List, Optional, Tuple
+from typing import List, Optional
 
-from optimus_bringup.profiles import load_profile, VALID_PROFILES
 from optimus_interfaces.msg import MissionStatus
-from rcl_interfaces.msg import SetParametersResult
-from rcl_interfaces.srv import SetParameters
 import rclpy
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 from robot_localization.srv import SetPose
-from std_msgs.msg import Bool, String
+from std_msgs.msg import Bool
 from std_srvs.srv import Trigger
 
-
-PROFILE_TARGETS = ('/behavior_planner_node', '/motion_controller_node')
 
 _DRIVE_AND_READY_STATES = (
     MissionStatus.STATE_READY,
@@ -132,7 +127,6 @@ class SupervisorNode(Node):
         self.declare_parameter('spawn_z', 0.01)
         self.declare_parameter('spawn_yaw', 0.0)
         self.declare_parameter('estop_rate_hz', 10.0)
-        self.declare_parameter('profile', 'safe')
 
         self._sim_mode = bool(self.get_parameter('sim_mode').value)
         self._sim_backend = str(self.get_parameter('sim_backend').value)
@@ -144,11 +138,6 @@ class SupervisorNode(Node):
         self._spawn_z = float(self.get_parameter('spawn_z').value)
         self._spawn_yaw = float(self.get_parameter('spawn_yaw').value)
         estop_rate_hz = max(1.0, float(self.get_parameter('estop_rate_hz').value))
-        # The launch file already loaded this profile into the planner and controller.
-        self._profile = str(self.get_parameter('profile').value)
-        if self._profile not in VALID_PROFILES:
-            raise ValueError(
-                f"Invalid profile '{self._profile}'; use one of {', '.join(VALID_PROFILES)}")
 
         self._estop_lock = threading.Lock()
         self._estop_active = False
@@ -175,21 +164,6 @@ class SupervisorNode(Node):
         self._sim_reset_cli = self.create_client(
             Trigger, '/sim/reset_pose', callback_group=self._cli_group
         )
-
-        self._profile_clis = {
-            node: self.create_client(
-                SetParameters, f'{node}/set_parameters', callback_group=self._cli_group)
-            for node in PROFILE_TARGETS
-        }
-        latched_qos = QoSProfile(
-            reliability=ReliabilityPolicy.RELIABLE,
-            durability=DurabilityPolicy.TRANSIENT_LOCAL,
-            history=HistoryPolicy.KEEP_LAST,
-            depth=1,
-        )
-        self._profile_pub = self.create_publisher(String, '/optimus/profile', latched_qos)
-        self._profile_pub.publish(String(data=self._profile))
-        self.add_on_set_parameters_callback(self._on_set_parameters)
 
         self._reset_srv = self.create_service(
             Trigger,
@@ -230,7 +204,7 @@ class SupervisorNode(Node):
         self.get_logger().info(
             f'supervisor_node ready (sim_mode={self._sim_mode}, '
             f'sim_backend={self._sim_backend}, '
-            f'manage_estop={self._manage_estop}, task={self._task}, profile={self._profile})'
+            f'manage_estop={self._manage_estop}, task={self._task})'
         )
 
     def _status_cb(self, msg: MissionStatus) -> None:
@@ -256,61 +230,6 @@ class SupervisorNode(Node):
         if exc is not None:
             return f'{label}:error({exc})'
         return f'{label}:ok'
-
-    def _on_set_parameters(self, params) -> SetParametersResult:
-        """Apply a new speed profile before accepting the profile parameter."""
-        for param in params:
-            if param.name != 'profile':
-                continue
-            profile = str(param.value)
-            ok, reason = self._apply_profile(profile)
-            if not ok:
-                self.get_logger().warn(f'Profile {profile} not applied: {reason}')
-                return SetParametersResult(successful=False, reason=reason)
-            self._profile = profile
-            self._profile_pub.publish(String(data=profile))
-            self.get_logger().info(f'Profile -> {profile} ({reason})')
-        return SetParametersResult(successful=True)
-
-    def _apply_profile(self, profile: str) -> Tuple[bool, str]:
-        """
-        Load a profile and set it on the running planner and controller.
-
-        Nodes that are not running (dev modes) are skipped; any running node that
-        rejects or does not answer fails the switch.
-        """
-        try:
-            per_node = load_profile(profile)
-        except (OSError, ValueError) as exc:
-            return False, str(exc)
-        applied, skipped = [], []
-        for node, params in per_node.items():
-            client = self._profile_clis.get(node)
-            if client is None:
-                return False, f'{node} is not a profile target'
-            if not client.wait_for_service(timeout_sec=0.2):
-                skipped.append(node)
-                continue
-            done = threading.Event()
-            future = client.call_async(SetParameters.Request(parameters=params))
-            future.add_done_callback(lambda _fut: done.set())
-            if not done.wait(timeout=2.0):
-                return False, f'{node} did not answer'
-            if future.exception() is not None:
-                return False, f'{node}: {future.exception()}'
-            failed = [
-                f'{p.name} ({r.reason})'
-                for p, r in zip(params, future.result().results) if not r.successful
-            ]
-            if failed:
-                return False, f'{node} rejected {", ".join(failed)}'
-            applied.append(node)
-        if not applied:
-            return False, 'planner and controller are not running'
-        summary = f'applied to {", ".join(applied)}'
-        if skipped:
-            summary += f'; not running: {", ".join(skipped)}'
-        return True, summary
 
     def _teleport_gazebo(self) -> str:
         world_name = f'task{self._task}_world'

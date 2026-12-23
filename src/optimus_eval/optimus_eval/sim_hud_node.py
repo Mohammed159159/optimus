@@ -40,15 +40,15 @@ from optimus_eval.hud_base import (
     HUD_STYLESHEET,
     launch_rviz_layout,
     list_rviz_layouts,
+    load_profile_parameters,
     make_divider,
 )
 from PyQt5 import QtCore, QtGui, QtWidgets
-from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
 from rcl_interfaces.srv import SetParameters
 import rclpy
 from rclpy.node import Node
-from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
-from std_msgs.msg import Bool, Float64, Int32, String
+from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
+from std_msgs.msg import Bool, Float64, Int32
 from std_srvs.srv import Trigger
 
 
@@ -105,21 +105,14 @@ class SimHudNode(Node):
         self._sim_reset_client = self.create_client(Trigger, '/sim/reset_pose')
         self._start_client = self.create_client(Trigger, '/mission/start')
         self._stop_client = self.create_client(Trigger, '/mission/stop')
-        # supervisor_node owns the profiles: the HUD sends a name and shows the
-        # profile it reports, so no profile files are needed on this machine.
-        self._profile_client = self.create_client(
-            SetParameters, '/supervisor_node/set_parameters')
-        self.create_subscription(
-            String,
-            '/optimus/profile',
-            self._profile_cb,
-            QoSProfile(
-                reliability=ReliabilityPolicy.RELIABLE,
-                durability=DurabilityPolicy.TRANSIENT_LOCAL,
-                history=HistoryPolicy.KEEP_LAST,
-                depth=1,
+        self._param_clients = {
+            '/behavior_planner_node': self.create_client(
+                SetParameters, '/behavior_planner_node/set_parameters'
             ),
-        )
+            '/motion_controller_node': self.create_client(
+                SetParameters, '/motion_controller_node/set_parameters'
+            ),
+        }
 
     def _create_data_subscriptions(self) -> None:
         """Subscribe to the ground-truth evaluator scores."""
@@ -185,27 +178,19 @@ class SimHudNode(Node):
             self.get_logger().warn('/mission/stop service not ready yet.')
 
     def trigger_profile(self, profile: str) -> None:
-        """Ask supervisor_node to switch the speed profile (safe / fast / turbo)."""
-        if not self._profile_client.service_is_ready():
-            self.get_logger().warn('supervisor_node not running: profile not changed.')
+        """Apply safe/fast/turbo parameters directly via SetParameters services."""
+        try:
+            per_node = load_profile_parameters(profile)
+        except Exception as exc:
+            self.get_logger().error(f'Failed to load profile "{profile}": {exc}')
             return
-        value = ParameterValue(type=ParameterType.PARAMETER_STRING, string_value=profile)
-        future = self._profile_client.call_async(
-            SetParameters.Request(parameters=[Parameter(name='profile', value=value)]))
-        future.add_done_callback(lambda fut: self._profile_done(profile, fut))
-
-    def _profile_done(self, profile: str, future) -> None:
-        if future.exception() is not None:
-            self.get_logger().warn(f'Profile {profile} failed: {future.exception()}')
-            return
-        result = future.result().results[0]
-        if result.successful:
-            self.get_logger().info(f'Speed profile -> {profile}')
-        else:
-            self.get_logger().warn(f'Profile {profile} not applied: {result.reason}')
-
-    def _profile_cb(self, msg: String) -> None:
-        self.profile = msg.data
+        for node_fqn, params in per_node.items():
+            cli = self._param_clients.get(node_fqn)
+            if cli is None or not cli.service_is_ready():
+                self.get_logger().warn(f'{node_fqn}/set_parameters not ready.')
+                continue
+            cli.call_async(SetParameters.Request(parameters=params))
+        self.get_logger().info(f'Applied speed profile -> {profile}')
 
     def _elapsed_cb(self, msg: Float64) -> None:
         if not self._resetting:
@@ -434,6 +419,7 @@ class ArcadeHudWindow(QtWidgets.QWidget):
         root.addLayout(ctrl_row)
 
         # Speed profile toggles: safe / fast / turbo
+        self._active_profile = self._node.profile
         self._profile_btns = {}
         prof_row = QtWidgets.QHBoxLayout()
         prof_row.setSpacing(6)
@@ -441,7 +427,7 @@ class ArcadeHudWindow(QtWidgets.QWidget):
             btn = QtWidgets.QPushButton(prof.upper())
             btn.setObjectName('ProfileBtn')
             btn.setCheckable(True)
-            btn.setChecked(prof == self._node.profile)
+            btn.setChecked(prof == self._active_profile)
             btn.setCursor(QtCore.Qt.PointingHandCursor)
             btn.clicked.connect(lambda _chk, p=prof: self._on_profile_clicked(p))
             self._profile_btns[prof] = btn
@@ -486,13 +472,11 @@ class ArcadeHudWindow(QtWidgets.QWidget):
         self._node.trigger_stop()
 
     def _on_profile_clicked(self, profile: str) -> None:
-        """Ask for a profile; the buttons then follow what supervisor_node reports."""
-        self._sync_profile_buttons()
-        self._node.trigger_profile(profile)
-
-    def _sync_profile_buttons(self) -> None:
+        """Switch speed profile live via SetParameters service calls."""
+        self._active_profile = profile
         for name, btn in self._profile_btns.items():
-            btn.setChecked(name == self._node.profile)
+            btn.setChecked(name == profile)
+        self._node.trigger_profile(profile)
 
     def _on_rviz_clicked(self) -> None:
         """Open the selected RViz2 layout on the clock the stack is using."""
@@ -582,7 +566,6 @@ class ArcadeHudWindow(QtWidgets.QWidget):
             label.setText(text)
             label.setStyleSheet(f'color: {color};' if color else '')
         self._message_lbl.setText(n.message())
-        self._sync_profile_buttons()
 
     def mousePressEvent(self, event: QtGui.QMouseEvent) -> None:
         """Allow dragging the frameless HUD anywhere on screen."""

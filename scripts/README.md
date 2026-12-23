@@ -16,7 +16,6 @@ See [`docs/system.md`](../docs/system.md) and the v2 design specs:
 | [`setup_jazzy_env.sh`](./setup_jazzy_env.sh) | Install ROS 2 Jazzy apt packages & `rosdep` dependencies (optional `--mujoco`) | Fresh machine / container setup before `colcon build` |
 | [`setup_mujoco_env.sh`](./setup_mujoco_env.sh) | Install OpenGL libs + user-site `mujoco>=3.2,<4.0` and verify offscreen rendering | Standalone MuJoCo setup on an existing ROS 2 Jazzy machine |
 | [`setup_jetson_env.sh`](./setup_jetson_env.sh) | Install ROS 2 Jazzy, runtime & build dependencies on a Jetson (no simulators or desktop tools) | Preparing the onboard computer before `colcon build` |
-| [`setup_operator_env.sh`](./setup_operator_env.sh) | Build only what an operator PC needs (HUD and RViz) on ROS 2 Humble or Jazzy | Preparing a laptop to watch and control the robot |
 | [`run.sh`](./run.sh) | Interactive operator console (`start`, `stop`, `reset`, `profile`, `rviz`) | Driving Task 1/2 runs in simulation (Gazebo or MuJoCo) or on hardware |
 | [`rviz.sh`](./rviz.sh) | Launch an `optimus_eval/rviz/*.rviz` layout with auto `use_sim_time` | Inspecting simulation or hardware topics in RViz2 |
 | [`run_l3_estimation.sh`](./run_l3_estimation.sh) | One-command Estimation L3 bench (`ekf_rl` / `wheel_only`) | Testing or CI-verifying `optimus_estimation` |
@@ -55,18 +54,6 @@ Prepares an NVIDIA Jetson as the onboard computer for an ESP32 (micro-ROS) and a
 
 Then start the robot with [`hw_bringup.launch.py`](../src/optimus_bringup/README.md#2-hardware-launch-launchhw_bringuplaunchpy).
 
-### `setup_operator_env.sh`
-Prepares an operator PC to watch and control the robot with [`optimus_operator`](../src/optimus_operator/README.md) (arcade HUD and RViz with the robot model). ROS 2 Humble or Jazzy must already be installed.
-
-- Installs PyQt5, PyYAML, colcon, RViz and xacro for the installed distribution (`ROS_DISTRO` if set, otherwise Jazzy, then Humble, from `/opt/ros`).
-- Builds only `optimus_operator` and what it needs (`colcon build --packages-up-to optimus_operator`): `optimus_interfaces`, `optimus_eval` and `optimus_description`. Nothing that needs Jazzy, Gazebo or the robot hardware.
-- Adds the same `~/.bashrc` block as `setup_jetson_env.sh`, loading ROS 2 and the workspace. `--domain-id N` also sets `ROS_DOMAIN_ID` there; use the robot's value.
-
-```bash
-./scripts/setup_operator_env.sh --dry-run        # Print the commands
-./scripts/setup_operator_env.sh --domain-id 7    # Install, build, set ROS_DOMAIN_ID=7
-```
-
 ### `setup_mujoco_env.sh`
 Standalone setup script for enabling `sim_backend:=mujoco` on an already-configured ROS 2 Jazzy (Ubuntu 24.04 / Python 3.12) machine:
 
@@ -83,17 +70,17 @@ Standalone setup script for enabling `sim_backend:=mujoco` on an already-configu
 ## 3. Operator & Visualization Scripts
 
 ### `run.sh`
-Interactive terminal operator console that auto-detects active mode (`sim`, `hardware` or `offline`, from `supervisor_node`'s `sim_mode`, falling back to running processes and topics), task (`1` or `2` from `/mission/status`) and speed profile (`/optimus/profile` from `supervisor_node`). Works from another machine on the same `ROS_DOMAIN_ID`, such as an operator PC set up with `setup_operator_env.sh`.
+Interactive terminal operator console that auto-detects active mode (`sim`, `hardware` or `offline`, from `supervisor_node`'s `sim_mode`, falling back to running processes and topics), task (`1` or `2` from `/mission/status`) and speed profile. Works from another machine on the same `ROS_DOMAIN_ID`.
 
 ```bash
-./scripts/run.sh [TASK] [PROFILE]   # defaults: auto-detect, falling back to TASK=1 and PROFILE=safe
+./scripts/run.sh [TASK] [PROFILE]   # defaults: TASK=auto-detect (fallback 1), PROFILE=safe
 ```
 
 **Keybindings:**
 - `[s]` **Start** — calls `/mission/start` (`std_srvs/srv/Trigger`)
 - `[x]` **Stop** — calls `/mission/stop` (zero velocity; engages software E-stop)
 - `[r]` **Reset / Next Run** — calls `/optimus/reset_run` (or local fallback: `/mission/stop`, `/sim/reset_pose` when running MuJoCo or `gz` `set_pose` for Gazebo, `/set_pose`, `/world_model/reset`, `/eval/reset`, `/mission/reset`)
-- `[p]` **Switch Profile** — sets `supervisor_node`'s `profile` parameter (`safe`, `fast` or `turbo`); the supervisor applies that profile to `/behavior_planner_node` and `/motion_controller_node` and reports why if it cannot. The same path as the HUD buttons, so both always show the same profile
+- `[p]` **Switch Profile** — loads `src/optimus_bringup/config/profiles/{safe,fast,turbo}.yaml` onto `/behavior_planner_node` and `/motion_controller_node`
 - `[v]` **Open RViz2 layout** — picks from `rviz.sh --list` and launches in background (`log/rviz_<layout>.log`)
 - `[i]` **Robot status** — mission state, E-stop, ESP32 link (hardware only), odometry and camera
 - `[d]` **Re-detect mode, task & profile**

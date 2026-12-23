@@ -7,7 +7,6 @@
   <maintainer email="team@example.com">Optimus Team</maintainer>
   <license>MIT</license>
 
-  <exec_depend>ament_index_python</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>optimus_control</exec_depend>
@@ -18,8 +17,6 @@
   <exec_depend>optimus_perception</exec_depend>
   <exec_depend>optimus_planning</exec_depend>
   <exec_depend>optimus_simulation</exec_depend>
-  <exec_depend>python3-yaml</exec_depend>
-  <exec_depend>rcl_interfaces</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>robot_localization</exec_depend>
   <exec_depend>rviz2</exec_depend>
