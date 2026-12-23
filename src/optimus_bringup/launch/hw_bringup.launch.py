@@ -135,6 +135,18 @@ def _launch_setup(context, *_args, **_kwargs):
         remappings=[('cmd_vel_out', '/cmd_vel')],
     )
 
+    # The ESP32 takes wheel speeds on /wheel_cmd, not /cmd_vel.
+    wheel_command = Node(
+        package='optimus_control',
+        executable='wheel_command_node',
+        name='wheel_command_node',
+        output='screen',
+        parameters=[{
+            name: ParameterValue(LaunchConfiguration(name), value_type=float)
+            for name in (*WHEEL_ARGS, 'max_wheel_speed')
+        }],
+    )
+
     # twist_mux treats a silent /safety/estop_active as locked, so something must
     # publish it or the robot never moves.
     supervisor = Node(
@@ -159,6 +171,7 @@ def _launch_setup(context, *_args, **_kwargs):
         wheel_odom,
         imu_frame,
         twist_mux,
+        wheel_command,
         supervisor,
         estimation,
     ]
@@ -191,11 +204,12 @@ def generate_launch_description():
         'autonomy': ('true', 'Also run perception, planning and control (false = sensors only)'),
         'serial_port': ('/dev/ttyUSB0', 'ESP32 serial device'),
         'serial_baud': ('115200', 'ESP32 baud rate; must match the firmware'),
-        'joint_state_topic': ('/joint_states', 'JointState topic published by the ESP32'),
+        'joint_state_topic': ('/wheel_states', 'JointState topic published by the ESP32'),
         'left_joint': ('left_wheel_joint', 'Left wheel name in JointState'),
         'right_joint': ('right_wheel_joint', 'Right wheel name in JointState'),
         'wheel_radius': ('0.035', 'Drive wheel radius [m]'),
         'wheel_separation': ('0.215', 'Drive wheel track, centre to centre [m]'),
+        'max_wheel_speed': ('24.0', 'Wheel speed limit of the ESP32 firmware [rad/s]'),
         'camera_x': ('0.130', 'Camera X offset from rear axle [m]'),
         'camera_z': ('0.180', 'Camera height above ground [m]'),
         'camera_pitch_deg': ('15.0', 'Camera downward pitch [deg]'),
