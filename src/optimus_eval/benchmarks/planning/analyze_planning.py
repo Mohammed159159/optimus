@@ -200,7 +200,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument('--bag', required=True, help='Path to rosbag2 directory (MCAP/SQLite3)')
     parser.add_argument('--task', type=int, default=2, choices=[1, 2], help='Task mode (1 or 2)')
-    parser.add_argument('--robot-width', type=float, default=0.24, help='Chassis width [m]')
+    parser.add_argument('--robot-width', type=float, default=0.306, help='Robot width [m]')
     parser.add_argument('--safety-margin', type=float, default=0.02, help='Safety margin [m]')
     parser.add_argument('--out-dir', default='.', help='Output directory for JSON and PNG')
     parser.add_argument('--no-plot', action='store_true', help='Skip saving PNG figure')

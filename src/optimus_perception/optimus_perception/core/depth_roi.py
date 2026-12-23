@@ -50,6 +50,7 @@ class DepthRoiDetector(ObstacleDetectorBase):
         camera_x: float = 0.13,
         camera_z: float = 0.18,
         camera_pitch_deg: float = 15.0,
+        camera_y: float = 0.0,
         default_hfov_rad: float = 1.2217,
         z_min: float = 0.03,
         z_max: float = 0.60,
@@ -66,7 +67,7 @@ class DepthRoiDetector(ObstacleDetectorBase):
     ) -> None:
         """Store camera mount geometry and tuning parameters."""
         self.min_range, self.max_range = min_range, max_range
-        self.cam_x, self.cam_z = camera_x, camera_z
+        self.cam_x, self.cam_y, self.cam_z = camera_x, camera_y, camera_z
         self.pitch = math.radians(camera_pitch_deg)
         self.default_hfov = default_hfov_rad
         self.z_min, self.z_max = z_min, z_max
@@ -115,7 +116,7 @@ class DepthRoiDetector(ObstacleDetectorBase):
         yc = (v - cy) / fy * d
         forward = d * math.cos(self.pitch) - yc * math.sin(self.pitch)
         down = d * math.sin(self.pitch) + yc * math.cos(self.pitch)
-        return self.cam_x + forward, -xc, self.cam_z - down
+        return self.cam_x + forward, self.cam_y - xc, self.cam_z - down
 
     # ------------------------------------------------------------------ stage 3: obstacle mask
     def _obstacle_mask(self, x, y, z, valid):

@@ -245,7 +245,7 @@ class PlanningRunSummary:
 
 def evaluate_trajectory_horizon(
     points: Sequence[TrajPoint],
-    robot_width: float = 0.24,
+    robot_width: float = 0.306,
     safety_margin: float = 0.02,
 ) -> PlanningHorizonMetrics:
     """Evaluate arc length, peak curvature, time monotonicity, and corridor clearance."""

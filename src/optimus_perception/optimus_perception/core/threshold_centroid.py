@@ -52,6 +52,7 @@ class ThresholdCentroidDetector(LaneDetectorBase):
         camera_x: float = 0.13,
         camera_z: float = 0.18,
         camera_pitch_deg: float = 15.0,
+        camera_y: float = 0.0,
         default_hfov_rad: float = 1.2217,
         roi_top_frac: float = 0.45,
         roi_bottom_frac: float = 0.85,
@@ -67,6 +68,7 @@ class ThresholdCentroidDetector(LaneDetectorBase):
         """Store camera mount geometry and tuning parameters."""
         self.lane_width = lane_width
         self.cam_x = camera_x
+        self.cam_y = camera_y
         self.cam_z = camera_z
         self.pitch = math.radians(camera_pitch_deg)
         self.default_hfov = default_hfov_rad
@@ -156,7 +158,7 @@ class ThresholdCentroidDetector(LaneDetectorBase):
         if down <= 1e-6:
             return None                                  # at/above the horizon
         t = self.cam_z / down
-        return self.cam_x + t * forward, -t * xn
+        return self.cam_x + t * forward, self.cam_y - t * xn
 
     def _ground_to_pixel(self, x, y, fx, fy, cx, cy) -> Optional[Tuple[int, int]]:
         """Project a floor point back into the image (used only for drawing)."""
@@ -165,7 +167,7 @@ class ThresholdCentroidDetector(LaneDetectorBase):
         yc = -f * math.sin(self.pitch) + self.cam_z * math.cos(self.pitch)
         if zc <= 1e-6:
             return None
-        return int(cx + fx * (-y) / zc), int(cy + fy * yc / zc)
+        return int(cx + fx * (self.cam_y - y) / zc), int(cy + fy * yc / zc)
 
     def _fit_line(self, tape_px, fx, fy, cx, cy) -> Optional[Line]:
         """Project tape pixels to the floor and fit y = slope * x + intercept."""

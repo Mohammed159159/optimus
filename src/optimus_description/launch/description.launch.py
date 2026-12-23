@@ -36,25 +36,28 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'use_sim_time', default_value='true', description='Use simulation /clock time'),
         DeclareLaunchArgument(
-            'wheel_separation', default_value='0.215', description='Rear drive wheel track [m]'),
+            'wheel_separation', default_value='0.273', description='Rear drive wheel track [m]'),
         DeclareLaunchArgument(
-            'wheel_width', default_value='0.025', description='Drive wheel tire width [m]'),
+            'wheel_width', default_value='0.033', description='Drive wheel tire width [m]'),
         DeclareLaunchArgument(
-            'wheel_radius', default_value='0.035', description='Drive wheel radius [m]'),
+            'wheel_radius', default_value='0.0418', description='Drive wheel radius [m]'),
         DeclareLaunchArgument(
-            'chassis_length', default_value='0.280', description='Chassis body length [m]'),
+            'chassis_length', default_value='0.371', description='Chassis body length [m]'),
         DeclareLaunchArgument(
-            'chassis_width', default_value='0.180', description='Chassis body width [m]'),
+            'chassis_width', default_value='0.228', description='Chassis body width [m]'),
         DeclareLaunchArgument(
-            'chassis_height', default_value='0.080', description='Chassis body height [m]'),
+            'chassis_height', default_value='0.183', description='Chassis body height [m]'),
         DeclareLaunchArgument(
-            'caster_radius', default_value='0.015', description='Front passive caster radius [m]'),
+            'caster_radius', default_value='0.0105', description='Front ball caster radius [m]'),
         DeclareLaunchArgument(
-            'camera_x', default_value='0.130', description='Camera X offset from rear axle [m]'),
+            'camera_x', default_value='0.292', description='Camera X offset from rear axle [m]'),
         DeclareLaunchArgument(
-            'camera_z', default_value='0.180', description='Camera height above ground [m]'),
+            'camera_y', default_value='0.0325',
+            description='Colour lens Y offset, left of the centre line [m]'),
         DeclareLaunchArgument(
-            'camera_pitch_deg', default_value='15.0', description='Camera downward pitch [deg]'),
+            'camera_z', default_value='0.153', description='Camera height above ground [m]'),
+        DeclareLaunchArgument(
+            'camera_pitch_deg', default_value='18.0', description='Camera downward pitch [deg]'),
         DeclareLaunchArgument(
             'imu_x', default_value='0.0', description='IMU X offset from rear axle [m]'),
         DeclareLaunchArgument(
@@ -75,6 +78,7 @@ def generate_launch_description():
         ' chassis_height:=', LaunchConfiguration('chassis_height'),
         ' caster_radius:=', LaunchConfiguration('caster_radius'),
         ' camera_x:=', LaunchConfiguration('camera_x'),
+        ' camera_y:=', LaunchConfiguration('camera_y'),
         ' camera_z:=', LaunchConfiguration('camera_z'),
         ' camera_pitch_deg:=', LaunchConfiguration('camera_pitch_deg'),
         ' imu_x:=', LaunchConfiguration('imu_x'),

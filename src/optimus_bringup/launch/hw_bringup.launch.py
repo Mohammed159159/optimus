@@ -37,7 +37,7 @@ from launch_ros.actions import Node, SetRemap
 from launch_ros.parameter_descriptions import ParameterValue
 
 VALID_PROFILES = ('safe', 'fast', 'turbo')
-CAMERA_MOUNT_ARGS = ('camera_x', 'camera_z', 'camera_pitch_deg')
+CAMERA_MOUNT_ARGS = ('camera_x', 'camera_y', 'camera_z', 'camera_pitch_deg')
 WHEEL_ARGS = ('wheel_radius', 'wheel_separation')
 
 
@@ -223,12 +223,13 @@ def generate_launch_description():
         'joint_state_topic': ('/wheel_states', 'JointState topic published by the ESP32'),
         'left_joint': ('left_wheel_joint', 'Left wheel name in JointState'),
         'right_joint': ('right_wheel_joint', 'Right wheel name in JointState'),
-        'wheel_radius': ('0.035', 'Drive wheel radius [m]'),
-        'wheel_separation': ('0.215', 'Drive wheel track, centre to centre [m]'),
+        'wheel_radius': ('0.0418', 'Drive wheel radius [m]'),
+        'wheel_separation': ('0.273', 'Drive wheel track, centre to centre [m]'),
         'max_wheel_speed': ('24.0', 'Wheel speed limit of the ESP32 firmware [rad/s]'),
-        'camera_x': ('0.130', 'Camera X offset from rear axle [m]'),
-        'camera_z': ('0.180', 'Camera height above ground [m]'),
-        'camera_pitch_deg': ('15.0', 'Camera downward pitch [deg]'),
+        'camera_x': ('0.292', 'Camera X offset from rear axle [m]'),
+        'camera_y': ('0.0325', 'Colour lens Y offset, left of the centre line [m]'),
+        'camera_z': ('0.153', 'Camera height above ground [m]'),
+        'camera_pitch_deg': ('18.0', 'Camera downward pitch [deg]'),
         'manage_estop': (
             'true', 'Publish /safety/estop_active; false if the ESP32 publishes it'),
         'estimator': ('ekf_rl', 'State estimator backend (ekf_rl | wheel_only)'),

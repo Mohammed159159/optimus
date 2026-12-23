@@ -39,8 +39,8 @@ class WheelCommandNode : public rclcpp::Node
 public:
   WheelCommandNode()
   : Node("wheel_command_node"),
-    wheel_radius_(declare_parameter("wheel_radius", 0.035)),
-    wheel_separation_(declare_parameter("wheel_separation", 0.215)),
+    wheel_radius_(declare_parameter("wheel_radius", 0.0418)),
+    wheel_separation_(declare_parameter("wheel_separation", 0.273)),
     max_wheel_speed_(declare_parameter("max_wheel_speed", 24.0))
   {
     const double timeout_s = declare_parameter("cmd_timeout_s", 0.2);

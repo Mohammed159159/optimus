@@ -62,9 +62,10 @@ class ObstacleDetectorNode(Node):
         self.declare_parameter('min_range_m', 0.25)
         self.declare_parameter('max_range_m', 4.00)
         # Camera mount pose relative to base_footprint (must match optimus.urdf.xacro)
-        self.declare_parameter('camera_x', 0.13)
-        self.declare_parameter('camera_z', 0.18)
-        self.declare_parameter('camera_pitch_deg', 15.0)
+        self.declare_parameter('camera_x', 0.292)
+        self.declare_parameter('camera_y', 0.0325)
+        self.declare_parameter('camera_z', 0.153)
+        self.declare_parameter('camera_pitch_deg', 18.0)
         # Detector tuning
         self.declare_parameter('z_min_m', 0.03)
         self.declare_parameter('z_max_m', 0.60)
@@ -87,6 +88,7 @@ class ObstacleDetectorNode(Node):
             min_range=float(self.get_parameter('min_range_m').value),
             max_range=float(self.get_parameter('max_range_m').value),
             camera_x=float(self.get_parameter('camera_x').value),
+            camera_y=float(self.get_parameter('camera_y').value),
             camera_z=float(self.get_parameter('camera_z').value),
             camera_pitch_deg=float(self.get_parameter('camera_pitch_deg').value),
             z_min=float(self.get_parameter('z_min_m').value),

@@ -159,14 +159,15 @@ class EvaluatorConfig:
 
     task: int = 1
     footprint_mode: str = 'wheels'
-    wheel_separation: float = 0.215
-    wheel_width: float = 0.025
-    wheel_radius: float = 0.035
-    chassis_length: float = 0.280
-    chassis_width: float = 0.180
-    chassis_center_x: float = 0.080
-    caster_x: float = 0.180
-    caster_radius: float = 0.015
+    wheel_separation: float = 0.273
+    wheel_width: float = 0.033
+    wheel_radius: float = 0.0418
+    chassis_length: float = 0.371
+    chassis_width: float = 0.228
+    chassis_center_x: float = 0.109
+    caster_x: float = 0.2088
+    caster_y: float = 0.083
+    caster_radius: float = 0.0105
     tape_width: float = 0.020
     tape_x_min: float = -0.50
     tape_x_max: float = 10.50
@@ -303,14 +304,17 @@ class SimulationEvaluatorCore:
             obb_from_robot_local(
                 x, y, yaw, 0.0, -half_track, self.config.wheel_radius, half_tire_w
             ),
-            obb_from_robot_local(
-                x,
-                y,
-                yaw,
-                self.config.caster_x,
-                0.0,
-                self.config.caster_radius,
-                self.config.caster_radius,
+            *(
+                obb_from_robot_local(
+                    x,
+                    y,
+                    yaw,
+                    self.config.caster_x,
+                    side * self.config.caster_y,
+                    self.config.caster_radius,
+                    self.config.caster_radius,
+                )
+                for side in (1.0, -1.0)
             ),
         ]
 

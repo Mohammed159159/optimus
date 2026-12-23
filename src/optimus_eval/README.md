@@ -40,7 +40,7 @@ See [`docs/system.md`](../../docs/system.md) and the v2 design specs:
   - **Task 1:** outer tapes `tape_right` (`y = -0.20 m`) and `tape_left` (`y = +0.20 m`), spanning `tape_x_min` (`-0.50 m`) to `tape_x_max` (`10.50 m`), width `0.020 m`.
   - **Task 2:** outer tapes at `y = -0.20 m` and `y = +0.60 m`, plus `tape_center` at `y = +0.20 m` (tracked separately), and static obstacles `obstacle_1_box` (`cx=4.0, cy=0.0, hx=0.12, hy=0.11`) and `obstacle_2_bag` (`cx=8.0, cy=0.40, hx=0.13, hy=0.11`).
 - **Robot footprints (`OrientedBox` via `obb_from_robot_local`):**
-  - **Tape checks (`footprint_mode`):** `'wheels'` *(default)* checks left/right drive wheel OBBs (`wheel_separation=0.215`, `wheel_width=0.025`, `wheel_radius=0.035`) and caster (`caster_x=0.180`, `caster_radius=0.015`); `'chassis'` checks the full chassis envelope.
+  - **Tape checks (`footprint_mode`):** `'wheels'` *(default)* checks left/right drive wheel OBBs (`wheel_separation=0.273`, `wheel_width=0.033`, `wheel_radius=0.0418`) and both ball casters (`caster_x=0.2088`, `caster_y=0.083`, `caster_radius=0.0105`); `'chassis'` checks the full chassis envelope.
   - **Obstacle collisions:** always checked against the full physical robot OBBs (chassis + left/right drive wheels).
 - **Exact 2D Separating Axis Theorem (`sat_obb_aabb_clearance`):** projects onto world X/Y and OBB local X/Y axes, returning signed clearance (`> 0.0` when separated, `<= 0.0` when touching or intersecting).
 

@@ -99,8 +99,8 @@ class MujocoSimCore:
         spawn_y: float = 0.0,
         spawn_yaw: float = 0.0,
         enable_camera: bool = True,
-        wheel_radius: float = 0.035,
-        wheel_separation: float = 0.215,
+        wheel_radius: float = 0.0418,
+        wheel_separation: float = 0.273,
         camera_width: int = 640,
         camera_height: int = 480,
         camera_near_m: float = 0.10,
@@ -197,6 +197,9 @@ class MujocoSimCore:
 
         # Lazily initialized on the GL-owning thread
         self._renderer: Optional[mujoco.Renderer] = None
+        # The forward camera cannot see the robot itself; skip its detailed CAD meshes.
+        self._camera_scene = mujoco.MjvOption()
+        self._camera_scene.geomgroup[2] = 0
         self._vel_buf = np.zeros(6, dtype=np.float64)
         self._rgb_noise_pad = 32
         self._rgb_noise_pool: Optional[np.ndarray] = None
@@ -355,7 +358,8 @@ class MujocoSimCore:
             )
 
         self._renderer.disable_depth_rendering()
-        self._renderer.update_scene(self.data, camera='rgbd_camera')
+        self._renderer.update_scene(
+            self.data, camera='rgbd_camera', scene_option=self._camera_scene)
         rgb = self._renderer.render().copy()
         if add_noise and self._rgb_noise_pool is not None:
             dy = int(self._rng.integers(0, self._rgb_noise_pad))
@@ -364,7 +368,8 @@ class MujocoSimCore:
             rgb = np.clip(rgb.astype(np.int16) + noise, 0, 255).astype(np.uint8)
 
         self._renderer.enable_depth_rendering()
-        self._renderer.update_scene(self.data, camera='rgbd_camera')
+        self._renderer.update_scene(
+            self.data, camera='rgbd_camera', scene_option=self._camera_scene)
         depth = self._renderer.render().copy().astype(np.float32)
         self._renderer.disable_depth_rendering()
 

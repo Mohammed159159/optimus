@@ -2,16 +2,17 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="optimus">
 
   <!-- Configurable geometry arguments (defaults match config/robot_params.yaml) -->
-  <xacro:arg name="wheel_separation" default="0.215"/>
-  <xacro:arg name="wheel_width"      default="0.025"/>
-  <xacro:arg name="wheel_radius"     default="0.035"/>
-  <xacro:arg name="chassis_length"   default="0.280"/>
-  <xacro:arg name="chassis_width"    default="0.180"/>
-  <xacro:arg name="chassis_height"   default="0.080"/>
-  <xacro:arg name="caster_radius"    default="0.015"/>
-  <xacro:arg name="camera_x"         default="0.130"/>
-  <xacro:arg name="camera_z"         default="0.180"/>
-  <xacro:arg name="camera_pitch_deg" default="15.0"/>
+  <xacro:arg name="wheel_separation" default="0.273"/>
+  <xacro:arg name="wheel_width"      default="0.033"/>
+  <xacro:arg name="wheel_radius"     default="0.0418"/>
+  <xacro:arg name="chassis_length"   default="0.371"/>
+  <xacro:arg name="chassis_width"    default="0.228"/>
+  <xacro:arg name="chassis_height"   default="0.183"/>
+  <xacro:arg name="caster_radius"    default="0.0105"/>
+  <xacro:arg name="camera_x"         default="0.292"/>
+  <xacro:arg name="camera_y"         default="0.0325"/>
+  <xacro:arg name="camera_z"         default="0.153"/>
+  <xacro:arg name="camera_pitch_deg" default="18.0"/>
   <xacro:arg name="imu_x"            default="0.0"/>
   <xacro:arg name="imu_y"            default="0.0"/>
   <xacro:arg name="imu_z"            default="0.050"/>
@@ -25,20 +26,27 @@
   <xacro:property name="chassis_height"   value="$(arg chassis_height)"/>
   <xacro:property name="caster_radius"    value="$(arg caster_radius)"/>
   <xacro:property name="camera_x"         value="$(arg camera_x)"/>
+  <xacro:property name="camera_y"         value="$(arg camera_y)"/>
   <xacro:property name="camera_z"         value="$(arg camera_z)"/>
   <xacro:property name="camera_pitch_rad" value="${$(arg camera_pitch_deg) * pi / 180.0}"/>
   <xacro:property name="imu_x"            value="$(arg imu_x)"/>
   <xacro:property name="imu_y"            value="$(arg imu_y)"/>
   <xacro:property name="imu_z"            value="$(arg imu_z)"/>
 
-  <!-- Chassis offset so rear drive axle sits at base_link (0, 0, 0) -->
-  <xacro:property name="chassis_center_x" value="0.080"/>
-  <xacro:property name="caster_x"         value="0.180"/>
+  <!-- From the SolidWorks export (meshes/). Its origin is on the chassis floor, ahead of
+       the axle; base_link here is the drive axle midpoint, so meshes are shifted by this. -->
+  <xacro:property name="cad_x"            value="0.1108"/>
+  <xacro:property name="cad_z"            value="-0.0359"/>
+  <xacro:property name="chassis_center_x" value="0.109"/>
+  <xacro:property name="caster_x"         value="0.2088"/>
+  <xacro:property name="caster_y"         value="0.083"/>
+  <xacro:property name="camera_body_y"    value="0.0"/>
+  <xacro:property name="mesh_dir"         value="package://optimus_description/meshes"/>
 
   <xacro:include filename="$(find optimus_description)/urdf/inertial_macros.xacro"/>
 
   <!-- Materials -->
-  <material name="chassis_blue"><color rgba="0.12 0.35 0.72 1.0"/></material>
+  <material name="chassis_grey"><color rgba="0.55 0.60 0.68 1.0"/></material>
   <material name="wheel_dark"><color rgba="0.15 0.15 0.17 1.0"/></material>
   <material name="caster_silver"><color rgba="0.70 0.72 0.75 1.0"/></material>
   <material name="sensor_black"><color rgba="0.08 0.08 0.08 1.0"/></material>
@@ -55,30 +63,35 @@
 
   <link name="base_link">
     <visual>
-      <origin xyz="${chassis_center_x} 0.0 ${chassis_height / 2.0}" rpy="0.0 0.0 0.0"/>
+      <origin xyz="${cad_x} 0.0 ${cad_z}" rpy="0.0 0.0 0.0"/>
       <geometry>
-        <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
+        <mesh filename="${mesh_dir}/base_link.STL"/>
       </geometry>
-      <material name="chassis_blue"/>
+      <material name="chassis_grey"/>
     </visual>
+    <!-- One box: the 142k-triangle mesh is far too heavy for contact checks -->
     <collision>
-      <origin xyz="${chassis_center_x} 0.0 ${chassis_height / 2.0}" rpy="0.0 0.0 0.0"/>
+      <origin xyz="${chassis_center_x} 0.0 ${cad_z + chassis_height / 2.0}" rpy="0.0 0.0 0.0"/>
       <geometry>
         <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
       </geometry>
     </collision>
-    <xacro:inertial_box mass="2.2" x="${chassis_length}" y="${chassis_width}" z="${chassis_height}">
-      <origin xyz="${chassis_center_x} 0.0 ${chassis_height / 2.0}" rpy="0.0 0.0 0.0"/>
-    </xacro:inertial_box>
+    <inertial>
+      <origin xyz="${cad_x - 0.00278} -0.00182 ${cad_z + 0.04170}" rpy="0.0 0.0 0.0"/>
+      <mass value="0.77395"/>
+      <inertia ixx="1.96356e-3" ixy="-2.063e-6" ixz="-6.942e-6"
+               iyy="3.43370e-3" iyz="-8.8e-9" izz="5.31591e-3"/>
+    </inertial>
   </link>
 
-  <!-- Drive wheel macro -->
+  <!-- Drive wheel macro. The export spins its wheels about -y (left) and about a zero
+       axis (right, invalid); here both spin about +y, so positive drives forward. -->
   <xacro:macro name="drive_wheel" params="prefix reflect">
     <link name="${prefix}_wheel_link">
       <visual>
         <origin xyz="0.0 0.0 0.0" rpy="${pi / 2.0} 0.0 0.0"/>
         <geometry>
-          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+          <mesh filename="${mesh_dir}/${prefix}_wheel.STL"/>
         </geometry>
         <material name="wheel_dark"/>
       </visual>
@@ -88,9 +101,11 @@
           <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
         </geometry>
       </collision>
-      <xacro:inertial_cylinder mass="0.25" length="${wheel_width}" radius="${wheel_radius}">
-        <origin xyz="0.0 0.0 0.0" rpy="${pi / 2.0} 0.0 0.0"/>
-      </xacro:inertial_cylinder>
+      <inertial>
+        <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/>
+        <mass value="0.06474"/>
+        <inertia ixx="4.2954e-5" ixy="0.0" ixz="0.0" iyy="7.2066e-5" iyz="0.0" izz="4.2954e-5"/>
+      </inertial>
     </link>
 
     <joint name="${prefix}_wheel_joint" type="continuous">
@@ -105,29 +120,37 @@
   <xacro:drive_wheel prefix="left" reflect="1.0"/>
   <xacro:drive_wheel prefix="right" reflect="-1.0"/>
 
-  <!-- Front passive low-friction caster touching z=0 ground plane -->
-  <joint name="caster_wheel_joint" type="fixed">
-    <parent link="base_link"/>
-    <child link="caster_wheel_link"/>
-    <origin xyz="${caster_x} 0.0 ${-(wheel_radius - caster_radius)}" rpy="0.0 0.0 0.0"/>
-  </joint>
+  <!-- Front ball casters touching the z=0 ground plane -->
+  <xacro:macro name="ball_caster" params="prefix reflect">
+    <joint name="${prefix}_caster_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${prefix}_caster_link"/>
+      <origin xyz="${caster_x} ${reflect * caster_y} ${-(wheel_radius - caster_radius)}"
+              rpy="0.0 0.0 0.0"/>
+    </joint>
 
-  <link name="caster_wheel_link">
-    <visual>
-      <geometry>
-        <sphere radius="${caster_radius}"/>
-      </geometry>
-      <material name="caster_silver"/>
-    </visual>
-    <collision>
-      <geometry>
-        <sphere radius="${caster_radius}"/>
-      </geometry>
-    </collision>
-    <xacro:inertial_sphere mass="0.10" radius="${caster_radius}">
-      <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/>
-    </xacro:inertial_sphere>
-  </link>
+    <link name="${prefix}_caster_link">
+      <visual>
+        <origin xyz="0.0 0.0 ${cad_z - 0.0010625 + wheel_radius - caster_radius}"
+                rpy="0.0 0.0 ${pi / 2.0}"/>
+        <geometry>
+          <mesh filename="${mesh_dir}/${prefix}_ball_wheel.STL"/>
+        </geometry>
+        <material name="caster_silver"/>
+      </visual>
+      <collision>
+        <geometry>
+          <sphere radius="${caster_radius}"/>
+        </geometry>
+      </collision>
+      <xacro:inertial_sphere mass="0.01001" radius="${caster_radius}">
+        <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/>
+      </xacro:inertial_sphere>
+    </link>
+  </xacro:macro>
+
+  <xacro:ball_caster prefix="left" reflect="1.0"/>
+  <xacro:ball_caster prefix="right" reflect="-1.0"/>
 
   <!-- IMU centered over drive axle -->
   <joint name="imu_joint" type="fixed">
@@ -148,27 +171,31 @@
     </xacro:inertial_box>
   </link>
 
-  <!-- TA-approved RGB-D camera mount (camera_z is measured from ground/base_footprint) -->
+  <!-- RGB-D camera. camera_link is the D435i COLOUR lens, 32.5 mm left of the housing
+       centre, because perception works in the colour image. camera_z is from the ground. -->
   <joint name="camera_joint" type="fixed">
     <parent link="base_link"/>
     <child link="camera_link"/>
-    <origin xyz="${camera_x} 0.0 ${camera_z - wheel_radius}" rpy="0.0 ${camera_pitch_rad} 0.0"/>
+    <origin xyz="${camera_x} ${camera_y} ${camera_z - wheel_radius}"
+            rpy="0.0 ${camera_pitch_rad} 0.0"/>
   </joint>
 
   <link name="camera_link">
     <visual>
+      <origin xyz="0.0 ${camera_body_y - camera_y} 0.0" rpy="${pi} ${-pi / 2.0} 0.0"/>
       <geometry>
-        <box size="0.025 0.090 0.025"/>
+        <mesh filename="${mesh_dir}/camera.STL"/>
       </geometry>
       <material name="sensor_black"/>
     </visual>
     <collision>
+      <origin xyz="-0.0125 ${camera_body_y - camera_y} 0.0" rpy="0.0 0.0 0.0"/>
       <geometry>
         <box size="0.025 0.090 0.025"/>
       </geometry>
     </collision>
-    <xacro:inertial_box mass="0.08" x="0.025" y="0.090" z="0.025">
-      <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/>
+    <xacro:inertial_box mass="0.03989" x="0.025" y="0.090" z="0.025">
+      <origin xyz="-0.0125 ${camera_body_y - camera_y} 0.0" rpy="0.0 0.0 0.0"/>
     </xacro:inertial_box>
   </link>
 

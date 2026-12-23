@@ -92,9 +92,9 @@ ros2 launch optimus_bringup hw_bringup.launch.py task:=1 profile:=safe serial_po
 | `autonomy` | `true` | `false` skips perception, planning and control |
 | `enable_hud` | `true` | Open the arcade HUD (`hw_hud_node`); skipped when there is no display, e.g. over SSH |
 | `serial_port`, `serial_baud` | `/dev/ttyUSB0`, `115200` | micro-ROS agent connection |
-| `wheel_radius`, `wheel_separation` | `0.035`, `0.215` | Measure these on the robot [m] |
-| `max_wheel_speed` | `24.0` | Firmware wheel speed limit [rad/s], about `0.84 m/s` with the default radius |
-| `camera_x`, `camera_z`, `camera_pitch_deg` | `0.130`, `0.180`, `15.0` | Camera mount, applied to both the URDF and perception. Perception assumes the colour lens is on the robot's centre line |
+| `wheel_radius`, `wheel_separation` | `0.0418`, `0.273` | From the CAD; check on the robot [m] |
+| `max_wheel_speed` | `24.0` | Firmware wheel speed limit [rad/s], about `1.0 m/s` with the default radius |
+| `camera_x`, `camera_y`, `camera_z`, `camera_pitch_deg` | `0.292`, `0.0325`, `0.153`, `18.0` | Position of the **colour lens** [m, deg], applied to both the URDF and perception |
 | `manage_estop` | `true` | Set `false` if the ESP32 publishes `/safety/estop_active`; one of them must, or `twist_mux` stays locked |
 
 Run with `--show-args` for the full list.

@@ -2,6 +2,7 @@ lane_detector_node:
   ros__parameters:
     lane_algo: "ipm_sliding_window"   # threshold_centroid | ipm_sliding_window
     lane_width: 0.40
+    roi_top_frac: 0.35                # tuned for the 0.153 m high, 18 deg camera mount
     base_frame: "base_footprint"
 
 obstacle_detector_node:

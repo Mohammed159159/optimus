@@ -90,8 +90,8 @@ class MujocoSimNode(Node):
         self.declare_parameter('spawn_yaw', 0.0)
         self.declare_parameter('real_time_factor', 1.0)
         self.declare_parameter('enable_camera', True)
-        self.declare_parameter('wheel_radius', 0.035)
-        self.declare_parameter('wheel_separation', 0.215)
+        self.declare_parameter('wheel_radius', 0.0418)
+        self.declare_parameter('wheel_separation', 0.273)
 
         task = int(self.get_parameter('task').value)
         world_file = str(self.get_parameter('world_file').value).strip()

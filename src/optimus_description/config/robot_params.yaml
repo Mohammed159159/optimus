@@ -1,19 +1,22 @@
-# Configurable baseline robot geometry & safety margins (REP-103 meters/degrees)
-# Externalized so tightening outer robot_width (e.g., 0.24 -> 0.19 m) for hardware
-# requires zero changes to planning, control, or URDF structure.
+# Robot geometry measured from the SolidWorks export (meshes/), REP-103 meters/degrees.
+# This file documents the values; no node loads it. Change the copies too: README.md section 3.
 optimus:
   geometry:
-    robot_width: 0.240          # Outer wheel-to-wheel envelope = wheel_separation + wheel_width
-    wheel_separation: 0.215     # Center-to-center rear wheel track [m]
-    wheel_width: 0.025          # Tire width [m]
-    wheel_radius: 0.035         # Drive wheel radius [m]
-    chassis_length: 0.280       # Body length [m]
-    chassis_width: 0.180        # Body width [m]
-    chassis_height: 0.080       # Body height [m]
-    caster_radius: 0.015        # Front passive caster radius [m]
-    camera_x: 0.130             # Forward from rear axle midpoint [m]
-    camera_z: 0.180             # Height above ground (base_footprint) [m]
-    camera_pitch_deg: 15.0      # Downward tilt angle [deg]
+    robot_width: 0.306          # Outer wheel-to-wheel envelope = wheel_separation + wheel_width
+    wheel_separation: 0.273     # Center-to-center rear wheel track [m]
+    wheel_width: 0.033          # Tire width [m]
+    wheel_radius: 0.0418        # Drive wheel radius, unloaded tire [m]
+    chassis_length: 0.371       # Rear connector to camera front [m]
+    chassis_width: 0.228        # Plate width [m]
+    chassis_height: 0.183       # Floor plate to top of camera mast [m]
+    chassis_center_x: 0.109     # Forward from rear axle midpoint [m]
+    caster_radius: 0.0105       # Front ball casters [m]
+    caster_x: 0.2088
+    caster_y: 0.083             # One on each side
+    camera_x: 0.292             # Forward from rear axle midpoint [m]
+    camera_y: 0.0325            # Colour lens, left of the centre line [m]
+    camera_z: 0.153             # Height above ground (base_footprint) [m]
+    camera_pitch_deg: 18.0      # Downward tilt angle [deg]
     imu_x: 0.0                  # Centered over rear axle [m]
     imu_y: 0.0
     imu_z: 0.050                # Height above base_link [m]

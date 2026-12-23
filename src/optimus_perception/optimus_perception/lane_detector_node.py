@@ -41,9 +41,10 @@ class LaneDetectorNode(Node):
         self.declare_parameter('lane_width', 0.40)
         self.declare_parameter('base_frame', 'base_footprint')
         # Camera mount pose relative to base_footprint (must match optimus.urdf.xacro)
-        self.declare_parameter('camera_x', 0.13)
-        self.declare_parameter('camera_z', 0.18)
-        self.declare_parameter('camera_pitch_deg', 15.0)
+        self.declare_parameter('camera_x', 0.292)
+        self.declare_parameter('camera_y', 0.0325)
+        self.declare_parameter('camera_z', 0.153)
+        self.declare_parameter('camera_pitch_deg', 18.0)
         # Detector tuning
         self.declare_parameter('roi_top_frac', 0.45)
         self.declare_parameter('roi_bottom_frac', 0.85)
@@ -65,6 +66,7 @@ class LaneDetectorNode(Node):
         self._detector = ThresholdCentroidDetector(
             lane_width=self._lane_width,
             camera_x=float(self.get_parameter('camera_x').value),
+            camera_y=float(self.get_parameter('camera_y').value),
             camera_z=float(self.get_parameter('camera_z').value),
             camera_pitch_deg=float(self.get_parameter('camera_pitch_deg').value),
             roi_top_frac=float(self.get_parameter('roi_top_frac').value),

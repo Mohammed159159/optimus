@@ -3,7 +3,7 @@ motion_controller_node:
     controller_type: "pure_pursuit"  # pid | stanley | pure_pursuit | mpc
     control_rate_hz: 50.0             # 50-100 Hz for PID/Stanley/PP; 15-25 Hz for nonlinear MPC
     watchdog_timeout_s: 0.25
-    robot_width: 0.240                # Matches optimus_description/config/robot_params.yaml
+    robot_width: 0.306                # Matches optimus_description/config/robot_params.yaml
     safety_margin: 0.020              # Subtracted locally from raw TrajectoryPoint bounds
     v_max: 1.0
     omega_max: 2.5

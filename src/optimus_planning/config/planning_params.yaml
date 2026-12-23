@@ -12,7 +12,7 @@ behavior_planner_node:
     finish_overshoot_x: 0.35          # odometry backstop at track_length_m + this
     use_tape_end_finish: true
     finish_tape_lost_frames: 5        # consecutive both-tapes-lost frames to confirm tape end
-    tape_end_rollout_m: 0.65          # camera near-ROI offset (0.40) + finish margin (0.25)
+    tape_end_rollout_m: 0.75          # camera near-ROI offset (0.50) + finish margin (0.25)
 
     # Speed-adaptive switch trigger (implementation_notes.md §4.2)
     # L_switch(v) = clamp(v * switch_time_s, min, max); d_trigger = L_switch + trigger_margin_m

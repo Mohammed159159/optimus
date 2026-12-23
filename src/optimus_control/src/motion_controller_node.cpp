@@ -57,7 +57,7 @@ public:
     this->declare_parameter("controller_type", "pure_pursuit");
     this->declare_parameter("control_rate_hz", 50.0);
     this->declare_parameter("watchdog_timeout_s", 0.25);
-    this->declare_parameter("robot_width", 0.240);
+    this->declare_parameter("robot_width", 0.306);
     this->declare_parameter("safety_margin", 0.020);
     this->declare_parameter("v_max", 1.5);
     this->declare_parameter("omega_max", 3.0);

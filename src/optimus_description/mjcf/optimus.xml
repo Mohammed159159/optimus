@@ -1,5 +1,14 @@
 <mujoco model="optimus">
-  <compiler angle="radian" autolimits="true"/>
+  <compiler angle="radian" autolimits="true" meshdir="../meshes"/>
+
+  <asset>
+    <mesh name="chassis" file="base_link.STL"/>
+    <mesh name="left_wheel" file="left_wheel.STL"/>
+    <mesh name="right_wheel" file="right_wheel.STL"/>
+    <mesh name="left_ball" file="left_ball_wheel.STL"/>
+    <mesh name="right_ball" file="right_ball_wheel.STL"/>
+    <mesh name="camera_body" file="camera.STL"/>
+  </asset>
 
   <default>
     <default class="visual">
@@ -13,51 +22,55 @@
   <worldbody>
     <!-- Ground projection frame (REP-105 base_footprint at z=0, zero transform, no freejoint) -->
     <body name="optimus" pos="0 0 0">
-      <!-- Rear drive axle midpoint frame (base_link at z = wheel_radius = 0.035 m) -->
-      <body name="base_link" pos="0 0 0.035">
-        <inertial pos="0.080 0 0.040" mass="2.2"
-                  diaginertia="0.0071133333 0.0155466667 0.0203133333"/>
-        <geom name="chassis_visual" class="visual" type="box"
-              pos="0.080 0 0.040" size="0.140 0.090 0.040"
-              rgba="0.12 0.35 0.72 1"/>
+      <!-- Rear drive axle midpoint frame (base_link at z = wheel_radius = 0.0418 m) -->
+      <body name="base_link" pos="0 0 0.0418">
+        <inertial pos="0.10802 -0.00182 0.0058" mass="0.77395"
+                  fullinertia="1.96356e-3 3.43370e-3 5.31591e-3 -2.063e-6 -6.942e-6 -8.8e-9"/>
+        <geom name="chassis_visual" class="visual" type="mesh" mesh="chassis"
+              pos="0.1108 0 -0.0359" rgba="0.55 0.60 0.68 1"/>
         <geom name="chassis_collision" class="collision" type="box"
-              pos="0.080 0 0.040" size="0.140 0.090 0.040"/>
+              pos="0.109 0 0.0556" size="0.1855 0.114 0.0915"/>
 
         <!-- Left drive wheel -->
-        <body name="left_wheel_link" pos="0 0.1075 0">
+        <body name="left_wheel_link" pos="0 0.1365 0">
           <joint name="left_wheel_joint" type="hinge" axis="0 1 0"
                  damping="0.02" frictionloss="0.01" armature="0.002"/>
-          <inertial pos="0 0 0" mass="0.25"
-                    diaginertia="8.958333e-5 1.53125e-4 8.958333e-5"/>
-          <geom name="left_wheel_visual" class="visual" type="cylinder"
-                size="0.035 0.0125" euler="1.57079632679 0 0"
-                rgba="0.15 0.15 0.17 1"/>
+          <inertial pos="0 0 0" mass="0.06474"
+                    diaginertia="4.2954e-5 7.2066e-5 4.2954e-5"/>
+          <geom name="left_wheel_visual" class="visual" type="mesh" mesh="left_wheel"
+                euler="1.57079632679 0 0" rgba="0.15 0.15 0.17 1"/>
           <geom name="left_wheel_collision" class="collision" type="cylinder"
-                size="0.035 0.0125" euler="1.57079632679 0 0"
+                size="0.0418 0.0165" euler="1.57079632679 0 0"
                 friction="1.0 0.005 0.0001"/>
         </body>
 
         <!-- Right drive wheel -->
-        <body name="right_wheel_link" pos="0 -0.1075 0">
+        <body name="right_wheel_link" pos="0 -0.1365 0">
           <joint name="right_wheel_joint" type="hinge" axis="0 1 0"
                  damping="0.02" frictionloss="0.01" armature="0.002"/>
-          <inertial pos="0 0 0" mass="0.25"
-                    diaginertia="8.958333e-5 1.53125e-4 8.958333e-5"/>
-          <geom name="right_wheel_visual" class="visual" type="cylinder"
-                size="0.035 0.0125" euler="1.57079632679 0 0"
-                rgba="0.15 0.15 0.17 1"/>
+          <inertial pos="0 0 0" mass="0.06474"
+                    diaginertia="4.2954e-5 7.2066e-5 4.2954e-5"/>
+          <geom name="right_wheel_visual" class="visual" type="mesh" mesh="right_wheel"
+                euler="1.57079632679 0 0" rgba="0.15 0.15 0.17 1"/>
           <geom name="right_wheel_collision" class="collision" type="cylinder"
-                size="0.035 0.0125" euler="1.57079632679 0 0"
+                size="0.0418 0.0165" euler="1.57079632679 0 0"
                 friction="1.0 0.005 0.0001"/>
         </body>
 
-        <!-- Front passive low-friction caster touching z=0 ground plane -->
-        <body name="caster_wheel_link" pos="0.180 0 -0.020">
-          <inertial pos="0 0 0" mass="0.10" diaginertia="9e-6 9e-6 9e-6"/>
-          <geom name="caster_wheel_visual" class="visual" type="sphere"
-                size="0.015" rgba="0.70 0.72 0.75 1"/>
-          <geom name="caster_wheel_collision" class="collision" type="sphere"
-                size="0.015" friction="0.01 0.001 0.0001" condim="1" priority="1"/>
+        <!-- Front ball casters touching z=0 ground plane -->
+        <body name="left_caster_link" pos="0.2088 0.083 -0.0313">
+          <inertial pos="0 0 0" mass="0.01001" diaginertia="4.4e-7 4.4e-7 4.4e-7"/>
+          <geom name="left_caster_visual" class="visual" type="mesh" mesh="left_ball"
+                pos="0 0 -0.0056625" euler="0 0 1.57079632679" rgba="0.70 0.72 0.75 1"/>
+          <geom name="left_caster_collision" class="collision" type="sphere"
+                size="0.0105" friction="0.01 0.001 0.0001" condim="1" priority="1"/>
+        </body>
+        <body name="right_caster_link" pos="0.2088 -0.083 -0.0313">
+          <inertial pos="0 0 0" mass="0.01001" diaginertia="4.4e-7 4.4e-7 4.4e-7"/>
+          <geom name="right_caster_visual" class="visual" type="mesh" mesh="right_ball"
+                pos="0 0 -0.0056625" euler="0 0 1.57079632679" rgba="0.70 0.72 0.75 1"/>
+          <geom name="right_caster_collision" class="collision" type="sphere"
+                size="0.0105" friction="0.01 0.001 0.0001" condim="1" priority="1"/>
         </body>
 
         <!-- IMU centered over rear drive axle -->
@@ -69,14 +82,14 @@
                 rgba="0.15 0.80 0.85 0.35"/>
         </body>
 
-        <!-- RGB-D camera mount (z = 0.180 - 0.035 = 0.145 m above base_link, 15 deg pitch down) -->
-        <body name="camera_link" pos="0.130 0 0.145" euler="0 0.2617993878 0">
-          <inertial pos="0 0 0" mass="0.08"
-                    diaginertia="5.8166667e-5 8.3333333e-6 5.8166667e-5"/>
-          <geom name="camera_visual" class="visual" type="box"
-                size="0.0125 0.045 0.0125" rgba="0.08 0.08 0.08 1"/>
+        <!-- RGB-D camera at the colour lens (z = 0.153 - 0.0418 above base_link, 18 deg down) -->
+        <body name="camera_link" pos="0.292 0.0325 0.1112" euler="0 0.31415926536 0">
+          <inertial pos="-0.0125 -0.0325 0" mass="0.03989"
+                    diaginertia="2.9e-5 4.2e-6 2.9e-5"/>
+          <geom name="camera_visual" class="visual" type="mesh" mesh="camera_body"
+                pos="0 -0.0325 0" xyaxes="0 0 1 0 -1 0" rgba="0.08 0.08 0.08 1"/>
           <geom name="camera_collision" class="collision" type="box"
-                size="0.0125 0.045 0.0125"/>
+                pos="-0.0125 -0.0325 0" size="0.0125 0.045 0.0125"/>
           <camera name="rgbd_camera" pos="0 0 0" fovy="55.41"
                   xyaxes="0 -1 0 0 0 1"/>
         </body>

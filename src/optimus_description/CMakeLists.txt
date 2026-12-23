@@ -12,6 +12,7 @@ install(DIRECTORY
   urdf
   launch
   mjcf
+  meshes
   DESTINATION share/${PROJECT_NAME}
 )
 
