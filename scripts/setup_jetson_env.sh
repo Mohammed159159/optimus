@@ -14,8 +14,8 @@ Usage: setup_jetson_env.sh [--dry-run]
   --dry-run    Check the platform and print the commands without running them
   -h, --help   Show this help message
 
-The micro-ROS agent and librealsense are built in ~/optimus_deps_ws; set
-OPTIMUS_DEPS_WS to use another folder.
+The micro-ROS agent and librealsense are built in /opt/optimus_deps; set
+OPTIMUS_DEPS_WS to use another folder. ~/.bashrc is then set up to load them.
 EOF
 }
 
@@ -52,7 +52,7 @@ apt_install() {
     || die "apt could not install the packages above. If it wanted to remove JetPack packages, resolve that conflict by hand and rerun."
 }
 
-DEPS_WS="${OPTIMUS_DEPS_WS:-${HOME}/optimus_deps_ws}"
+DEPS_WS="${OPTIMUS_DEPS_WS:-/opt/optimus_deps}"
 MICRO_ROS_AGENT_COMMIT=81c801d913ee5a763f200cf26a39b860a2c491e5  # jazzy branch
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -135,6 +135,11 @@ run rosdep install --from-paths "${REPO_ROOT}/src" --ignore-src -y --rosdistro j
   --skip-keys "ros_gz_bridge ros_gz_image ros_gz_sim rviz2"
 
 # --- Source builds -----------------------------------------------------------
+# Owned by you, so building there needs no sudo.
+if [[ ! -w "${DEPS_WS}" ]]; then
+  as_root install -d -o "$(id -un)" -g "$(id -gn)" "${DEPS_WS}"
+fi
+
 # Fetch one tag or commit into the dependency workspace.
 fetch_source() {
   local name="$1" url="$2" ref="$3" dir="${DEPS_WS}/src/$1"
@@ -212,11 +217,19 @@ assert bridge.imgmsg_to_cv2(bridge.cv2_to_imgmsg(img, 'bgr8'), 'bgr8').shape == 
 print(f'[setup_jetson_env] OK: OpenCV {cv2.__version__}, numpy {np.__version__}, cv_bridge')
 PY
 
+# --- Load everything in new terminals ----------------------------------------
+if [[ "${EUID}" -eq 0 ]]; then
+  log "Running as root: run ./scripts/setup_autosource.sh as your normal user."
+else
+  OPTIMUS_DEPS_WS="${DEPS_WS}" "${REPO_ROOT}/scripts/setup_autosource.sh" \
+    || log "WARNING: ~/.bashrc may not be set up; run ./scripts/setup_autosource.sh by hand."
+fi
+
 cat <<EOF
 [setup_jetson_env] Done. Log out and back in for serial/camera group access, then build:
   cd ${REPO_ROOT}
   source ${DEPS_WS}/install/setup.bash
   colcon build --symlink-install --parallel-workers 2 --cmake-args -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
-  source install/setup.bash
+Then, in a new terminal (no sourcing needed):
   ros2 launch optimus_bringup hw_bringup.launch.py autonomy:=false
 EOF

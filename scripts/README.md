@@ -40,10 +40,11 @@ Installs all required ROS 2 Jazzy system packages (`ros-jazzy-ros-gz`, `ros-jazz
 Prepares an NVIDIA Jetson as the onboard computer for an ESP32 (micro-ROS) and a RealSense D435i. It needs **JetPack 7.x (Ubuntu 24.04)**; Orin boards need JetPack 7.2 or newer. It stops on JetPack 6 (Ubuntu 22.04), which has no Jazzy apt packages.
 
 - Adds the ROS 2 apt repository if missing, then installs `ros-base` and the autonomy, bag-recording and build dependencies.
-- Builds the micro-ROS agent, which has no Jazzy apt package, in `~/optimus_deps_ws` (change with `OPTIMUS_DEPS_WS`).
+- Builds the micro-ROS agent, which has no Jazzy apt package, in `/opt/optimus_deps` (change with `OPTIMUS_DEPS_WS`).
 - Builds librealsense there with its USB backend, because Jetson kernels lack the drivers the apt build needs to read the D435i IMU.
 - Skips Gazebo, MuJoCo, RViz and PlotJuggler, which belong on a workstation.
 - Stops rather than removing JetPack packages if apt finds a conflict.
+- Runs [`setup_autosource.sh`](#setup_autosourcesh), so new terminals need no `source` commands.
 - Adds your user to the `dialout` and `video` groups for serial and camera access.
 
 ```bash
@@ -52,6 +53,18 @@ Prepares an NVIDIA Jetson as the onboard computer for an ESP32 (micro-ROS) and a
 ```
 
 Then start the robot with [`hw_bringup.launch.py`](../src/optimus_bringup/README.md#2-hardware-launch-launchhw_bringuplaunchpy).
+
+### `setup_autosource.sh`
+Makes new terminals load everything by themselves. `setup_jetson_env.sh` runs it; run it yourself if you installed the dependencies another way. It finds the workspaces holding the micro-ROS agent and librealsense, then adds one block to `~/.bashrc` that loads ROS 2, those workspaces and Optimus. Run it again if a workspace moves.
+
+```bash
+./scripts/setup_autosource.sh --dry-run                    # Print the block only
+./scripts/setup_autosource.sh                              # Install and verify
+./scripts/setup_autosource.sh ~/microros_ws ~/realsense_ws # Choose the workspaces
+./scripts/setup_autosource.sh --remove                     # Undo
+```
+
+`~/.bashrc` is not read by systemd services or by `ssh robot 'command'`; source the files there yourself.
 
 ### `setup_mujoco_env.sh`
 Standalone setup script for enabling `sim_backend:=mujoco` on an already-configured ROS 2 Jazzy (Ubuntu 24.04 / Python 3.12) machine:

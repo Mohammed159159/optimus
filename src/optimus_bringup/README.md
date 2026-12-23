@@ -60,7 +60,7 @@ Any value outside the 6 valid modes raises a fail-fast `RuntimeError`.
 
 ## 2. Hardware Launch (`launch/hw_bringup.launch.py`)
 
-Runs the stack on the robot with an ESP32 (micro-ROS over serial) and a RealSense D435i. Install dependencies first with [`scripts/setup_jetson_env.sh`](../../scripts/README.md).
+Runs the stack on the robot with an ESP32 (micro-ROS over serial) and a RealSense D435i. Install dependencies first with [`scripts/setup_jetson_env.sh`](../../scripts/README.md), which also makes new terminals load everything by themselves.
 
 ```bash
 # Wheels lifted: sensors, odometry and EKF only
