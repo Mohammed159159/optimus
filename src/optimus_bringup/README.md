@@ -80,9 +80,9 @@ ros2 launch optimus_bringup hw_bringup.launch.py task:=1 profile:=safe serial_po
 
 ### ESP32 Firmware Contract
 
-- **Publish `sensor_msgs/JointState`** on `/joint_states` (or set `joint_state_topic`). Fill `name` with `left_wheel_joint` and `right_wheel_joint` (or set `left_joint` / `right_joint`). Use radians and rad/s, positive when driving forward. Velocity is used if present, otherwise it is derived from position.
-- **Subscribe to `/cmd_vel`** as plain `geometry_msgs/Twist` and run the wheel PID.
-- **Stop the motors if no `/cmd_vel` arrives for 200 ms.** `twist_mux` goes silent rather than sending zeros when the E-stop locks, so this timeout is what stops the robot.
+- **Publish `sensor_msgs/JointState`** on `/wheel_states` (or set `joint_state_topic`). Fill `name` with `left_wheel_joint` and `right_wheel_joint` (or set `left_joint` / `right_joint`). Use radians and rad/s, positive when driving forward. Velocity is used if present, otherwise it is derived from position.
+- **Subscribe to `/wheel_cmd`** (`std_msgs/Float32MultiArray`, `[left, right]` in rad/s) and run the wheel PID. `wheel_command_node` (`optimus_control`) converts `/cmd_vel` into it, scaling both wheels together above `max_wheel_speed`.
+- **Stop the motors if `/wheel_cmd` goes silent** (500 ms in the current firmware). `twist_mux` goes silent rather than sending zeros when the E-stop locks, so `wheel_command_node` sends zeros once `/cmd_vel` has been silent for 200 ms; the firmware timeout covers a crash of that node or a lost link.
 - **Sync the clock** with `rmw_uros_sync_session()`. Without it, odometry uses arrival time and wheel TF is unavailable.
 
 ### Main Arguments
@@ -92,6 +92,7 @@ ros2 launch optimus_bringup hw_bringup.launch.py task:=1 profile:=safe serial_po
 | `autonomy` | `true` | `false` skips perception, planning and control |
 | `serial_port`, `serial_baud` | `/dev/ttyUSB0`, `115200` | micro-ROS agent connection |
 | `wheel_radius`, `wheel_separation` | `0.035`, `0.215` | Measure these on the robot [m] |
+| `max_wheel_speed` | `24.0` | Firmware wheel speed limit [rad/s], about `0.84 m/s` with the default radius |
 | `camera_x`, `camera_z`, `camera_pitch_deg` | `0.130`, `0.180`, `15.0` | Camera mount, applied to both the URDF and perception. Perception assumes the colour lens is on the robot's centre line |
 | `manage_estop` | `true` | Set `false` if the ESP32 publishes `/safety/estop_active`; one of them must, or `twist_mux` stays locked |
 

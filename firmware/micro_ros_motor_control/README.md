@@ -58,9 +58,9 @@ If the node does not appear, press EN on the ESP32. All machines need the same `
 
 1. Confirm that positive speed drives BOTH wheels in the robot's forward direction.
 2. Test on the ground from 5 rad/s. If the speed oscillates, lower `ki` first (try 12 on both motors).
-3. Write a `/cmd_vel` node on the Jetson. With wheel radius r and wheel separation L, in metres:
-   `left = (v - w*L/2) / r` and `right = (v + w*L/2) / r`, published to `/wheel_cmd`.
-4. Compute odometry from the `/wheel_states` positions.
+
+`hw_bringup.launch.py` already converts `/cmd_vel` to `/wheel_cmd` (`wheel_command_node`)
+and `/wheel_states` to `/wheel/odom` (`joint_state_odom_node`).
 
 ## Hardware
 

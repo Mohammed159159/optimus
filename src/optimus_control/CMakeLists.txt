@@ -14,6 +14,7 @@ find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(optimus_interfaces REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(std_msgs REQUIRED)
 
 add_executable(motion_controller_node
   src/motion_controller_node.cpp
@@ -29,7 +30,22 @@ ament_target_dependencies(motion_controller_node
   rclcpp
 )
 
-install(TARGETS motion_controller_node
+add_executable(wheel_command_node
+  src/wheel_command_node.cpp
+)
+target_include_directories(wheel_command_node PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>
+)
+ament_target_dependencies(wheel_command_node
+  geometry_msgs
+  rclcpp
+  std_msgs
+)
+
+install(TARGETS
+  motion_controller_node
+  wheel_command_node
   DESTINATION lib/${PROJECT_NAME}
 )
 
@@ -51,6 +67,12 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_tracker_core test/test_tracker_core.cpp)
   target_include_directories(test_tracker_core PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:include>
+  )
+
+  ament_add_gtest(test_wheel_command test/test_wheel_command.cpp)
+  target_include_directories(test_wheel_command PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
   )
