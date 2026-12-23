@@ -28,6 +28,7 @@ ament_target_dependencies(motion_controller_node
   nav_msgs
   optimus_interfaces
   rclcpp
+  std_msgs
 )
 
 add_executable(wheel_command_node
@@ -67,6 +68,12 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_tracker_core test/test_tracker_core.cpp)
   target_include_directories(test_tracker_core PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:include>
+  )
+
+  ament_add_gtest(test_lane_guard test/test_lane_guard.cpp)
+  target_include_directories(test_lane_guard PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
   )

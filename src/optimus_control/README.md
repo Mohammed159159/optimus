@@ -171,6 +171,23 @@ ros2 param set /motion_controller_node v_deadband 0.08
 
 ---
 
+### Lane Guard (Any Controller)
+
+[`lane_guard.hpp`](include/optimus_control/lane_guard.hpp) keeps every robot corner between the tapes. Watch it with `ros2 topic echo /control/lane_clearance` (metres to the nearest tape edge, negative = over it).
+
+| Smallest clearance (now or `lane_guard_horizon_s` ahead) | Action |
+|---|---|
+| Above `lane_guard_slow_margin` (2 cm) | Normal speed |
+| 0 to 2 cm | Speed scaled down |
+| Below 0 | Crawl at `lane_guard_crawl_speed` while steering back |
+| Below 0 for `lane_guard_recover_timeout_s` without improving, or robot centre outside | Stop until `/mission/stop` or a reset |
+
+```bash
+ros2 param set /motion_controller_node lane_guard_enabled false
+```
+
+---
+
 ## 5. Manual Keyboard Teleop Override
 
 `twist_mux` listens to `/cmd_vel_nav` (priority `10`) and `/cmd_vel_teleop` (priority `100`). To drive manually without fighting the controller, remap `cmd_vel` to `/cmd_vel_teleop`:

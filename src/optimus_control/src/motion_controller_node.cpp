@@ -30,6 +30,7 @@
 #include "geometry_msgs/msg/quaternion.hpp"
 #include "geometry_msgs/msg/twist.hpp"
 #include "nav_msgs/msg/odometry.hpp"
+#include "optimus_control/lane_guard.hpp"
 #include "optimus_control/pid_tracker.hpp"
 #include "optimus_control/pure_pursuit_tracker.hpp"
 #include "optimus_control/tracker_base.hpp"
@@ -37,6 +38,7 @@
 #include "optimus_interfaces/msg/local_trajectory.hpp"
 #include "rcl_interfaces/msg/set_parameters_result.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "std_msgs/msg/float64.hpp"
 
 namespace optimus_control
 {
@@ -73,6 +75,19 @@ public:
     this->declare_parameter("pp_lookahead_min", 0.30);
     this->declare_parameter("pp_lookahead_max", 0.90);
     this->declare_parameter("pp_lookahead_gain", 0.25);
+
+    // Lane guard: robot_width and v_stop_eps above are shared with the tracker.
+    guard_params_.enabled = this->declare_parameter("lane_guard_enabled", true);
+    guard_params_.wheel_radius = this->declare_parameter("wheel_radius", 0.0418);
+    guard_params_.chassis_width = this->declare_parameter("chassis_width", 0.228);
+    guard_params_.chassis_front_x = this->declare_parameter("chassis_front_x", 0.2945);
+    guard_params_.chassis_rear_x = this->declare_parameter("chassis_rear_x", -0.0765);
+    guard_params_.tape_half_width = this->declare_parameter("tape_half_width", 0.010);
+    guard_params_.slow_margin = this->declare_parameter("lane_guard_slow_margin", 0.020);
+    guard_params_.crawl_speed = this->declare_parameter("lane_guard_crawl_speed", 0.20);
+    guard_params_.horizon_s = this->declare_parameter("lane_guard_horizon_s", 0.4);
+    guard_params_.recover_timeout_s =
+      this->declare_parameter("lane_guard_recover_timeout_s", 3.0);
 
     controller_type_ = this->get_parameter("controller_type").as_string();
     control_rate_hz_ = std::max(1.0, this->get_parameter("control_rate_hz").as_double());
@@ -140,6 +155,9 @@ public:
 
     // Publish strictly to /cmd_vel_nav (twist_mux is sole /cmd_vel publisher).
     cmd_pub_ = this->create_publisher<geometry_msgs::msg::Twist>("/cmd_vel_nav", reliable_qos);
+
+    clearance_pub_ = this->create_publisher<std_msgs::msg::Float64>(
+      "/control/lane_clearance", reliable_qos);
 
     odom_sub_ = this->create_subscription<nav_msgs::msg::Odometry>(
       "/odometry/filtered", reliable_qos,
@@ -209,6 +227,7 @@ private:
       tracker_->reset();
     }
     smoother_.reset();
+    lane_guard_.reset();
   }
 
   void logActiveStatus(uint8_t mode, double target_speed)
@@ -297,6 +316,15 @@ private:
 
     // Guard 4: Check trajectory mode & empty guard before tracker lookup
     const uint8_t mode = latest_traj_->mode;
+    if (mode == optimus_interfaces::msg::LocalTrajectory::MODE_SEARCH) {
+      // Turn in place to find the lane; there is no path yet.
+      finish_latched_ = false;
+      was_active_ = false;
+      lane_guard_.reset();
+      const double rate = std::isfinite(latest_traj_->turn_rate) ? latest_traj_->turn_rate : 0.0;
+      publishCmd(smoother_.smooth(ControlCommand{0.0, rate}, safe_dt, limits_));
+      return;
+    }
     if (
       mode == optimus_interfaces::msg::LocalTrajectory::MODE_STOP ||
       latest_samples_.empty())
@@ -350,10 +378,37 @@ private:
     pose.v = latest_odom_->twist.twist.linear.x;
     pose.omega = latest_odom_->twist.twist.angular.z;
 
+    // The guard lowers v_max, so the tracker itself slows down and shortens its lookahead.
+    guard_params_.robot_width = limits_.robot_width;
+    const LaneGuardResult guard = lane_guard_.update(
+      pose, smoother_.lastCommand().omega, latest_samples_, latest_traj_->track_heading,
+      safe_dt, guard_params_);
+    if (std::isfinite(guard.clearance_now)) {
+      std_msgs::msg::Float64 clearance;
+      clearance.data = guard.clearance_now;
+      clearance_pub_->publish(clearance);
+    }
+    if (guard.stop) {
+      RCLCPP_ERROR_THROTTLE(
+        this->get_logger(), *this->get_clock(), 2000,
+        "Lane guard: robot is out of the lane (clearance %.3f m) and could not recover; "
+        "holding zero until /mission/stop or a reset.", guard.clearance_now);
+      publishCmd(smoother_.smooth(ControlCommand{0.0, 0.0}, safe_dt, limits_));
+      return;
+    }
+    ControlLimits limits = limits_;
+    if (guard.speed_limit < limits.v_max) {
+      RCLCPP_WARN_THROTTLE(
+        this->get_logger(), *this->get_clock(), 1000,
+        "Lane guard: clearance %.3f m now, %.3f m ahead; limiting speed to %.2f m/s.",
+        guard.clearance_now, guard.clearance_ahead, guard.speed_limit);
+      limits.v_max = guard.speed_limit;
+    }
+
     const ControlCommand desired = tracker_->compute(
-      pose, latest_samples_, latest_traj_->target_speed, safe_dt, limits_);
-    const ControlCommand smoothed = smoother_.smooth(desired, safe_dt, limits_);
-    publishCmd(smoothed);
+      pose, latest_samples_, latest_traj_->target_speed, safe_dt, limits);
+    // limits_ on purpose: the smoother must ramp down to the new speed, not jump to it.
+    publishCmd(smoother_.smooth(desired, safe_dt, limits_));
   }
 
   rcl_interfaces::msg::SetParametersResult onSetParameters(
@@ -365,6 +420,7 @@ private:
     ControlLimits new_limits = limits_;
     PIDGains new_pid = pid_gains_;
     PurePursuitParams new_pp = pp_params_;
+    LaneGuardParams new_guard = guard_params_;
     double new_watchdog = watchdog_timeout_s_;
     double new_stop_eps = v_stop_eps_;
 
@@ -384,6 +440,16 @@ private:
         new_limits.robot_width = p.as_double();
       } else if (name == "safety_margin") {
         new_limits.safety_margin = p.as_double();
+      } else if (name == "lane_guard_enabled") {
+        new_guard.enabled = p.as_bool();
+      } else if (name == "lane_guard_slow_margin") {
+        new_guard.slow_margin = p.as_double();
+      } else if (name == "lane_guard_crawl_speed") {
+        new_guard.crawl_speed = p.as_double();
+      } else if (name == "lane_guard_horizon_s") {
+        new_guard.horizon_s = p.as_double();
+      } else if (name == "lane_guard_recover_timeout_s") {
+        new_guard.recover_timeout_s = p.as_double();
       } else if (name == "watchdog_timeout_s") {
         new_watchdog = p.as_double();
       } else if (name == "v_stop_eps") {
@@ -415,6 +481,10 @@ private:
       new_limits.v_deadband < 0.0 ||
       new_watchdog < 0.0 ||
       new_stop_eps < 0.0 ||
+      new_guard.slow_margin < 0.0 ||
+      new_guard.crawl_speed <= 0.0 ||
+      new_guard.horizon_s < 0.0 ||
+      new_guard.recover_timeout_s < 0.0 ||
       new_pid.integral_limit < 0.0 ||
       new_pp.lookahead_min < 0.05 ||
       new_pp.lookahead_max < new_pp.lookahead_min ||
@@ -428,6 +498,7 @@ private:
     limits_ = new_limits;
     pid_gains_ = new_pid;
     pp_params_ = new_pp;
+    guard_params_ = new_guard;
     watchdog_timeout_s_ = new_watchdog;
     v_stop_eps_ = new_stop_eps;
 
@@ -456,6 +527,8 @@ private:
   PurePursuitParams pp_params_;
   std::unique_ptr<TrackerBase> tracker_;
   VelocitySmoother smoother_;
+  LaneGuard lane_guard_;
+  LaneGuardParams guard_params_;
 
   bool has_prev_time_{false};
   bool finish_latched_{false};
@@ -467,6 +540,7 @@ private:
   std::vector<TrajectorySample> latest_samples_;
 
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr cmd_pub_;
+  rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr clearance_pub_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
   rclcpp::Subscription<optimus_interfaces::msg::LocalTrajectory>::SharedPtr traj_sub_;
   rclcpp::TimerBase::SharedPtr control_timer_;

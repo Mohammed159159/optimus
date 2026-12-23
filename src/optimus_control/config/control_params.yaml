@@ -5,6 +5,17 @@ motion_controller_node:
     watchdog_timeout_s: 0.25
     robot_width: 0.306                # Matches optimus_description/config/robot_params.yaml
     safety_margin: 0.020              # Subtracted locally from raw TrajectoryPoint bounds
+    # Lane guard: keeps every robot corner between the tapes (footprint from robot_params.yaml)
+    lane_guard_enabled: true
+    chassis_width: 0.228
+    chassis_front_x: 0.2945           # chassis_center_x + chassis_length / 2
+    chassis_rear_x: -0.0765           # chassis_center_x - chassis_length / 2
+    wheel_radius: 0.0418
+    tape_half_width: 0.010
+    lane_guard_slow_margin: 0.020     # slow down below this clearance to the tape edge [m]
+    lane_guard_crawl_speed: 0.20      # when a corner is, or is about to be, over a tape [m/s]
+    lane_guard_horizon_s: 0.4
+    lane_guard_recover_timeout_s: 3.0 # over a tape this long without improving: stop
     v_max: 1.0
     omega_max: 2.5
     a_max: 1.5
