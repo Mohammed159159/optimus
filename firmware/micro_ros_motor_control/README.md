@@ -21,11 +21,11 @@ Node: `/motor_controller`
 
 ## Jetson setup
 
-Needs Ubuntu 22.04 with ROS 2 Humble (check with `lsb_release -a` and `ls /opt/ros`).
-On another version, change `humble` in `install_agent.sh`.
+Needs ROS 2: Humble on Ubuntu 22.04, or Jazzy on Ubuntu 24.04 (JetPack 7). Check with `lsb_release -a` and `ls /opt/ros`.
+`install_agent.sh` picks the installed version. On Jazzy, replace `humble` with `jazzy` in the commands below.
 
 1. Copy this folder to the Jetson and plug the ESP32 into a Jetson USB port.
-2. Check that the port exists: `ls /dev/ttyUSB*`
+2. Check that the port exists: `ls /dev/ttyUSB*`. If not, run `bash install_ch340.sh`.
 3. Allow access to it, then log out and in again: `sudo usermod -aG dialout $USER`
 4. Install the agent (once, no sudo in front): `bash install_agent.sh`
 5. **Lift the wheels**, turn the 12 V on, and test: `bash check_micro_ros.sh`
@@ -36,7 +36,8 @@ The wheels spin at 5, 12 and -5 rad/s. The last line should be `ALL CHECKS PASSE
 
 The board uses a CH340 USB chip (ID 1a86:7523). Check with `lsusb`, then `sudo dmesg | tail`.
 - If dmesg mentions `brltty`, it is taking the port. If nobody uses a braille display: `sudo apt remove brltty`, then replug.
-- If `sudo modprobe ch341` says the module is not found, that JetPack kernel lacks the CH340 driver and it must be built and installed.
+- If `zcat /proc/config.gz | grep CH341` says "is not set" (seen on our Jetson Orin Nano, L4T R39.2.1),
+  the kernel lacks the driver. `install_ch340.sh` builds and installs it. Run it again after a kernel update.
 
 ## Daily use
 
