@@ -129,6 +129,9 @@ class LaneDetectorNode(Node):
         out.right_detected = bool(result.right_detected)
         out.tape_offsets_y = [float(y) for y in result.tape_offsets_y]
         out.centerline = [Point(x=float(x), y=float(y), z=0.0) for x, y in result.centerline]
+        out.tape_points = [Point(x=float(x), y=float(y), z=0.0)
+                           for tape in result.tape_points for x, y in tape]
+        out.tape_sizes = [len(tape) for tape in result.tape_points]
         self._lane_pub.publish(out)
 
         if debug is not None and self._debug_pub.get_subscription_count() > 0:

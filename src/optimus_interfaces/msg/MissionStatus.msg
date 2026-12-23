@@ -14,6 +14,9 @@ uint8 STATE_FOLLOW_LEFT  = 6
 uint8 STATE_SWITCH_RIGHT = 7
 uint8 STATE_FINISH       = 8
 
+# Pre-run: turning in place to find the lane (after /mission/start with no lane locked)
+uint8 STATE_SEARCH_LANE  = 9
+
 uint8 state
 
 # Active competition task (1 = single-lane keeping, 2 = two-lane obstacle avoidance)

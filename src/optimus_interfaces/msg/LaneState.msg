@@ -29,3 +29,9 @@ float64[] tape_offsets_y
 # Optional sampled centerline points in base_footprint (z = 0.0).
 # Populated by IPM / polynomial-fit detectors; may be left empty by centroid detectors.
 geometry_msgs/Point[] centerline
+
+# Floor points of every detected tape in base_footprint (z = 0.0), one tape after another.
+# tape_sizes[i] is the number of consecutive tape_points that belong to tape i.
+# world_model_node stores these to map the real tapes; detectors may leave both empty.
+geometry_msgs/Point[] tape_points
+uint32[] tape_sizes

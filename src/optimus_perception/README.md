@@ -16,11 +16,13 @@ Lane detection, depth-based obstacle detection, and structured local world model
 ### Core Modules (`optimus_perception/core/`)
 
 - [`lane_detector_base.py`](optimus_perception/core/lane_detector_base.py): Defines `LaneResult` (in `base_footprint`) and the `LaneDetectorBase` ABC.
+- [`tape_map.py`](optimus_perception/core/tape_map.py): `TapeMap` stores the tape points seen so far in a 2 cm grid in `odom`, fits one line per tape around the robot, and trusts neighbours only when they are one lane width apart. Published as `EnvironmentState.tape_d` / `tape_measured` and drawn on `/environment/markers` (`tape_points`, `tapes`).
 - [`threshold_centroid.py`](optimus_perception/core/threshold_centroid.py): Implements `ThresholdCentroidDetector` (`threshold_centroid`), which crops the floor ROI, applies inverse binary thresholding + morphological closing, links per-row tape-width runs, back-projects pixels to the flat floor (`z = 0`), fits lines, and computes `lateral_error`, `heading_error`, `tape_offsets_y`, `confidence`, and `centerline`.
 - [`obstacle_detector_base.py`](optimus_perception/core/obstacle_detector_base.py): Defines `DetectedObstacle` (in `base_footprint`) and the `ObstacleDetectorBase` ABC.
 - [`depth_roi.py`](optimus_perception/core/depth_roi.py): Implements `DepthRoiDetector` (`depth_roi`), which filters finite depth in `[min_range, max_range]`, back-projects pixels into `base_footprint`, removes ground/ceiling points (`z_min < z < z_max`) inside the forward corridor, clusters occupied cells on a 2D top-down grid, and extracts percentile-based bounding boxes (`x_front` = nearest leading edge, `confidence` capped on image-border truncation).
 - [`local_world_model.py`](optimus_perception/core/local_world_model.py): Implements `LocalWorldModel`, `WorldModelConfig`, `TrackedObstacle`, and `WorldSnapshot`:
   1. **Run-local origin & vision-anchored track frame:** Defines the right-lane centerline `(track_y_offset, track_heading)` in `odom` and EMA-blends confident `LaneResult` measurements using the robot pose at the camera stamp (with Task 2 multi-tape lane disambiguation).
+     The frame is fixed (`lane_locked`) by the median of the first `lock_frames` agreeing images; until then the planner does not arm.
   2. **End-of-tape coasting:** Tracks `tape_lost_frames` and freezes the track frame when `lane_confidence < min_lane_confidence`.
   3. **Persistent obstacle tracking:** Transforms `base_footprint` detections into track `(s, d)` coordinates, associates via greedy nearest-neighbor, EMA-smooths, confirms after `min_confirm_frames` hits, retains passed obstacles until `x_rear < progress_s - retention_behind_m`, and computes `right_lane_blocked` / `left_lane_blocked`.
 

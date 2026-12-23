@@ -27,7 +27,7 @@ Pipeline (one camera frame):
   2. Points:  scan every ROW_STEP-th row, keep tape-width runs, link run centres into tapes.
   3. Ground:  back-project each tape pixel onto the flat floor (pinhole + camera mount pose)
               and fit a straight line y = slope * x + intercept in base_footprint.
-  4. Lane:    pick the nearest tape on each side, check ~0.40 m spacing, and compute
+  4. Lane:    pick the nearest tape on each side OF THE ROBOT, check ~0.40 m spacing, compute
               lateral_error / heading_error / tape_offsets_y / confidence.
 """
 
@@ -91,12 +91,15 @@ class ThresholdCentroidDetector(LaneDetectorBase):
         fx, fy, cx, cy = self._intrinsics(camera_intrinsics, w, h)
 
         tapes_px = self._find_tapes(bgr_image)
-        lines = []
+        lines, points = [], []
         for tape in tapes_px:
-            line = self._fit_line(tape, fx, fy, cx, cy)
+            pts = self._ground_points(tape, fx, fy, cx, cy)
+            line = self._fit_line(pts)
             if line is not None:
                 lines.append(line)
+                points.append(pts)
         result, left, right = self._lane_from_lines(lines)
+        result.tape_points = points
 
         debug = self._draw(bgr_image, tapes_px, result, left, right, fx, fy, cx, cy)
         return result, debug
@@ -169,10 +172,14 @@ class ThresholdCentroidDetector(LaneDetectorBase):
             return None
         return int(cx + fx * (self.cam_y - y) / zc), int(cy + fy * yc / zc)
 
-    def _fit_line(self, tape_px, fx, fy, cx, cy) -> Optional[Line]:
-        """Project tape pixels to the floor and fit y = slope * x + intercept."""
+    def _ground_points(self, tape_px, fx, fy, cx, cy) -> List[Tuple[float, float]]:
+        """Project the pixels of one tape to the floor."""
         pts = [self._pixel_to_ground(u, v, fx, fy, cx, cy) for u, v in tape_px]
-        pts = [p for p in pts if p is not None]
+        return [p for p in pts if p is not None]
+
+    @staticmethod
+    def _fit_line(pts: List[Tuple[float, float]]) -> Optional[Line]:
+        """Fit y = slope * x + intercept to the floor points of one tape."""
         if len(pts) < 2:
             return None
         xs = np.array([p[0] for p in pts])
@@ -192,10 +199,13 @@ class ThresholdCentroidDetector(LaneDetectorBase):
 
         result.tape_offsets_y = sorted(self._y_ahead(line) for line in lines)
 
-        lefts = [line for line in lines if self._y_ahead(line) > 0.0]
-        rights = [line for line in lines if self._y_ahead(line) <= 0.0]
-        left = min(lefts, key=self._y_ahead) if lefts else None
-        right = max(rights, key=self._y_ahead) if rights else None
+        # Left/right is the side on which the tape passes the robot (intercept, x = 0).
+        # At the lookahead row a robot turned by ~20 deg has already "crossed" its own tape,
+        # which would shift the lane by a full lane width.
+        lefts = [line for line in lines if line[1] > 0.0]
+        rights = [line for line in lines if line[1] <= 0.0]
+        left = min(lefts, key=lambda line: line[1]) if lefts else None
+        right = max(rights, key=lambda line: line[1]) if rights else None
         result.left_detected = left is not None
         result.right_detected = right is not None
 

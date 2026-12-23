@@ -25,6 +25,10 @@ world_model_node:
     lane_lookahead_m: 0.60            # row of LaneState.tape_offsets_y (threshold_centroid)
     # vision-anchored track frame
     min_lane_confidence: 0.5
+    lock_frames: 10                   # median of this many images fixes the lane at the start
+    lock_heading_spread_rad: 0.035    # they must agree within 2 deg ...
+    lock_offset_spread_m: 0.03        # ... and 3 cm, otherwise keep looking
+    tape_point_max_x_m: 1.8           # farther tape points are too noisy to store
     heading_alpha: 0.05
     offset_alpha: 0.20
     max_heading_jump_rad: 0.26        # 15 deg

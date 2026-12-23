@@ -90,3 +90,21 @@ def test_single_tape_lowers_confidence():
 def test_blank_image_has_zero_confidence():
     res, _ = ThresholdCentroidDetector().detect(np.full((H, W, 3), 255, np.uint8))
     assert res.confidence == 0.0
+
+
+def test_large_tilt_keeps_left_and_right_apart():
+    """Beyond ~20 deg the tape crosses ahead of the robot; it must keep its side."""
+    for yaw in (-28.0, -22.0, 22.0, 28.0):
+        res, _ = ThresholdCentroidDetector().detect(render(yaw_deg=yaw, tapes=(-0.20, 0.20)))
+        assert res.confidence >= 0.5, yaw
+        assert abs(res.lateral_error) < 0.02, yaw
+        assert abs(math.degrees(res.heading_error) - yaw) < 1.5, yaw
+
+
+def test_tape_points_lie_on_the_tapes():
+    """Every reported floor point belongs to a real tape."""
+    res, _ = ThresholdCentroidDetector().detect(render(tapes=(-0.20, 0.20)))
+    assert len(res.tape_points) == 2
+    for tape in res.tape_points:
+        side = math.copysign(0.20, tape[0][1])
+        assert all(abs(y - side) < 0.02 for _, y in tape)

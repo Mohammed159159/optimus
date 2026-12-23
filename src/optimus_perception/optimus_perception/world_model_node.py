@@ -48,6 +48,10 @@ from std_srvs.srv import Trigger
 from visualization_msgs.msg import Marker, MarkerArray
 
 
+NEVER_SEEN_S = 1.0e3                  # lane_age_s before the first accepted measurement
+MAP_VIZ_PERIOD_S = 0.5                # the stored tape points are many: publish them slowly
+
+
 def _yaw(q) -> float:
     return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
@@ -93,6 +97,7 @@ class WorldModelNode(Node):
         self._pose_v = []                 # matching (x, y, yaw) in odom
         self._pending = deque()           # (stamp_s, kind, msg) waiting for newer odometry
         self._dropped = 0
+        self._last_map_viz_s = 0.0
 
         env_qos = QoSProfile(
             reliability=ReliabilityPolicy.RELIABLE,
@@ -193,12 +198,16 @@ class WorldModelNode(Node):
                     f'no odometry covering stamp {stamp_s:.3f} s ({kind}); '
                     f'dropped {self._dropped} so far', throttle_duration_sec=2.0)
             if kind == 'lane':
-                self._fuse_lane(msg, pose)
+                self._fuse_lane(msg, pose, stamp_s)
             elif pose is not None:
                 self._fuse_obstacles(msg, pose, stamp_s)
         self._pending = keep
 
-    def _fuse_lane(self, msg: LaneState, pose) -> None:
+    def _fuse_lane(self, msg: LaneState, pose, stamp_s: float) -> None:
+        tapes, start = [], 0
+        for n in msg.tape_sizes:
+            tapes.append([(p.x, p.y) for p in msg.tape_points[start:start + n]])
+            start += n
         lane = LaneResult(
             lateral_error=msg.lateral_error,
             heading_error=msg.heading_error,
@@ -207,11 +216,17 @@ class WorldModelNode(Node):
             left_detected=msg.left_detected,
             right_detected=msg.right_detected,
             tape_offsets_y=list(msg.tape_offsets_y),
+            tape_points=tapes,
         )
         if pose is None:
             self._core.update_lane_status(lane)     # tape counters never need a pose
         else:
-            self._core.update_lane(lane, pose)
+            was_locked = self._core.snapshot.lane_locked
+            snap = self._core.update_lane(lane, pose, stamp_s)
+            if snap.lane_locked and not was_locked:
+                self.get_logger().info(
+                    f'lane locked: offset {snap.track_y_offset:+.3f} m, '
+                    f'heading {math.degrees(snap.track_heading):+.1f} deg')
 
     def _fuse_obstacles(self, msg: ObstacleArray, pose, stamp_s: float) -> None:
         dets = [
@@ -226,7 +241,8 @@ class WorldModelNode(Node):
     def _publish_loop(self) -> None:
         """Publish /environment/state and /environment/markers at fixed rate."""
         snap = self._core.snapshot
-        now = self.get_clock().now().to_msg()
+        now_time = self.get_clock().now()
+        now = now_time.to_msg()
         env_msg = EnvironmentState()
         env_msg.header.stamp = now
         env_msg.header.frame_id = self._odom_frame
@@ -239,6 +255,11 @@ class WorldModelNode(Node):
         env_msg.left_tape_detected = snap.left_tape_detected
         env_msg.right_tape_detected = snap.right_tape_detected
         env_msg.tape_lost_frames = snap.tape_lost_frames
+        env_msg.lane_locked = snap.lane_locked
+        env_msg.lane_age_s = NEVER_SEEN_S if snap.last_lane_stamp_s is None else \
+            min(NEVER_SEEN_S, max(0.0, now_time.nanoseconds * 1e-9 - snap.last_lane_stamp_s))
+        env_msg.tape_d = [float(d) for d in snap.tape_d]
+        env_msg.tape_measured = [bool(m) for m in snap.tape_measured]
         env_msg.right_lane_blocked = snap.right_lane_blocked
         env_msg.left_lane_blocked = snap.left_lane_blocked
         for t in snap.tracked_obstacles:
@@ -270,7 +291,7 @@ class WorldModelNode(Node):
         return m
 
     def _markers(self, snap, stamp) -> MarkerArray:
-        """Tape lines, free/blocked lane strips, obstacle boxes, finish line (all in odom)."""
+        """Seen tapes, free/blocked lane strips, obstacle boxes, finish line (all in odom)."""
         core, W, L = self._core, snap.lane_width, self._track_length
         arr = MarkerArray()
 
@@ -291,12 +312,24 @@ class WorldModelNode(Node):
             m.scale.z = 0.004
             return m
 
-        # tapes: right lane edges at d = -W/2, +W/2 (+ 3W/2 for Task 2)
-        for i in range(snap.num_lanes + 1):
-            d = -W / 2.0 + i * W
-            arr.markers.append(
-                flat_slab('tapes', i, 0.5 * L, d, L, 0.02, 0.002, (0.05, 0.05, 0.05, 1.0))
-            )
+        # tapes: the line fitted to what the camera saw, only as long as it was seen
+        for i, fit in enumerate(snap.tape_fits):
+            if fit is None:
+                continue
+            m = self._marker('tapes', i, Marker.LINE_STRIP, stamp, (0.05, 0.05, 0.05, 1.0))
+            m.scale.x = 0.02
+            m.points = [pt(s, fit.d_at(s), 0.004) for s in (fit.s_min, fit.s_max)]
+            arr.markers.append(m)
+        # every tape point stored so far this run
+        now_s = Time.from_msg(stamp).nanoseconds * 1e-9
+        if not 0.0 <= now_s - self._last_map_viz_s < MAP_VIZ_PERIOD_S:
+            self._last_map_viz_s = now_s
+            m = self._marker('tape_points', 0, Marker.POINTS, stamp, (0.1, 0.4, 0.9, 0.9))
+            m.scale.x = m.scale.y = 0.02
+            m.lifetime = DurationMsg(sec=2, nanosec=0)
+            m.points = [Point(x=x, y=y, z=0.006) for x, y in core.tape_map.points()]
+            if m.points:
+                arr.markers.append(m)
         # lane strips over blocked_lookahead_m ahead: green free / red blocked
         lookahead_s = core.cfg.blocked_lookahead_m
         s0 = snap.progress_s

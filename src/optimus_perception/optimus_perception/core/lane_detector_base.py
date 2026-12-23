@@ -37,6 +37,8 @@ class LaneResult:
     right_detected: bool = False
     tape_offsets_y: List[float] = field(default_factory=list)
     centerline: List[Tuple[float, float]] = field(default_factory=list)
+    # One list of (x, y) floor points per detected tape
+    tape_points: List[List[Tuple[float, float]]] = field(default_factory=list)
 
 
 class LaneDetectorBase(ABC):

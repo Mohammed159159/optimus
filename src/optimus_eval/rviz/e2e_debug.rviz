@@ -267,6 +267,7 @@ Visualization Manager:
         lookahead_horizon: true
         obstacle_labels: true
         obstacles: true
+        tape_points: true
         tapes: true
       Topic:
         Depth: 5

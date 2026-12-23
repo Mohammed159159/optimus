@@ -29,7 +29,9 @@ Three parts (docs/design/v2/architecture.md section 4, implementation_notes.md s
        s = distance along the track from the run origin   (progress_s, Obstacle.x_front)
        d = lateral offset from the right-lane centerline  (+ left; left lane centre = +W)
    Every confident LaneState is turned into one point on the centerline + one
-   direction (using the robot pose AT THE CAMERA STAMP) and blended in with an EMA.
+   direction (using the robot pose AT THE CAMERA STAMP).  The first lock_frames of them
+   are collected and their median fixes the frame (lane_locked); later ones are blended
+   in with an EMA.  The tape points themselves are stored in a TapeMap.
 
 2. End-of-tape coasting: tape_lost_frames counts consecutive lane frames with no tape;
    low-confidence frames never move the track frame, so it freezes automatically.
@@ -39,12 +41,15 @@ Three parts (docs/design/v2/architecture.md section 4, implementation_notes.md s
    keep while beside / just behind the robot until the rear edge is safely passed.
 """
 
+from collections import deque
 from dataclasses import dataclass, field
 import math
+from statistics import median
 from typing import List, Optional, Tuple
 
 from optimus_perception.core.lane_detector_base import LaneResult
 from optimus_perception.core.obstacle_detector_base import DetectedObstacle
+from optimus_perception.core.tape_map import tape_positions, TapeFit, TapeMap
 
 # Lane ids (match optimus_interfaces/msg/Obstacle constants)
 LANE_UNKNOWN = 0
@@ -92,6 +97,11 @@ class WorldSnapshot:
     left_tape_detected: bool = False
     right_tape_detected: bool = False
     tape_lost_frames: int = 0
+    lane_locked: bool = False
+    last_lane_stamp_s: Optional[float] = None      # stamp of the last accepted measurement
+    tape_d: List[float] = field(default_factory=list)
+    tape_measured: List[bool] = field(default_factory=list)
+    tape_fits: List[Optional[TapeFit]] = field(default_factory=list)
     right_lane_blocked: bool = False
     left_lane_blocked: bool = False
     tracked_obstacles: List[TrackedObstacle] = field(default_factory=list)
@@ -103,6 +113,10 @@ class WorldModelConfig:
 
     # Track frame
     min_lane_confidence: float = 0.5     # ignore LaneState below this
+    lock_frames: int = 10                # median of this many images fixes the track frame
+    lock_heading_spread_rad: float = math.radians(2.0)   # they must agree this well (MAD)
+    lock_offset_spread_m: float = 0.03
+    tape_point_max_x_m: float = 1.8      # farther tape points are too noisy to map
     heading_alpha: float = 0.05          # EMA weight of one heading measurement
     offset_alpha: float = 0.20           # EMA weight of one centerline-offset measurement
     max_heading_jump_rad: float = math.radians(15.0)   # reject outliers vs current estimate
@@ -148,10 +162,15 @@ class LocalWorldModel:
         self._heading = _wrap(odom_yaw)
         self._offset = odom_y - math.tan(self._heading) * odom_x   # y-intercept at x = 0
         self._track_initialized = False
+        self._lock_buffer = deque(maxlen=max(1, int(self.cfg.lock_frames)))
+        self.tape_map = TapeMap()
         self._robot: Pose2D = (odom_x, odom_y, odom_yaw)
         self._tracks: List[TrackedObstacle] = []
         self._next_id = 1
         self._snapshot = WorldSnapshot(num_lanes=self.num_lanes, lane_width=self.lane_width)
+        self._snapshot.tape_d = self._nominal_tapes()
+        self._snapshot.tape_measured = [False] * (self.num_lanes + 1)
+        self._snapshot.tape_fits = [None] * (self.num_lanes + 1)
         self._refresh_snapshot()
 
     # ---- conversions between odom and track coordinates -------------------
@@ -194,26 +213,81 @@ class LocalWorldModel:
             snap.tape_lost_frames = 0
         return snap
 
-    def update_lane(self, lane: LaneResult, robot_pose_at_stamp: Pose2D) -> WorldSnapshot:
-        """Update vision-anchored track frame and tape-visibility counters."""
+    def update_lane(self, lane: LaneResult, robot_pose_at_stamp: Pose2D,
+                    stamp_s: float = 0.0) -> WorldSnapshot:
+        """Update vision-anchored track frame, tape map and tape-visibility counters."""
         self.update_lane_status(lane)
-        if lane.confidence >= self.cfg.min_lane_confidence:
-            self._fuse_lane(lane, robot_pose_at_stamp)
+        if lane.confidence >= self.cfg.min_lane_confidence and \
+                self._fuse_lane(lane, robot_pose_at_stamp):
+            self._snapshot.last_lane_stamp_s = stamp_s
+            if self._track_initialized:
+                self._map_tapes(lane, robot_pose_at_stamp, stamp_s)
         self._refresh_snapshot()
         return self._snapshot
 
-    def _fuse_lane(self, lane: LaneResult, pose: Pose2D) -> None:
-        """One confident LaneState -> one point + direction of the right-lane centerline."""
+    # ---- tape map ---------------------------------------------------------
+    def _nominal_tapes(self) -> List[float]:
+        return [(i - 0.5) * self.lane_width for i in range(self.num_lanes + 1)]
+
+    def _map_tapes(self, lane: LaneResult, pose: Pose2D, stamp_s: float) -> None:
+        """Store the tape points of one image and refit the tapes around the robot."""
+        rx, ry, ryaw = pose
+        c, s_ = math.cos(ryaw), math.sin(ryaw)
+        nominal = self._nominal_tapes()
+        keep = []
+        for tape in lane.tape_points:
+            pts = [(rx + c * x - s_ * y, ry + s_ * x + c * y)
+                   for x, y in tape if x <= self.cfg.tape_point_max_x_m]
+            if not pts:
+                continue
+            d_tape = median(self.to_track(x, y)[1] for x, y in pts)
+            if min(abs(d_tape - d0) for d0 in nominal) <= self.tape_map.gate:
+                keep.extend(pts)                      # anything else is not a lane tape
+        self.tape_map.add(keep, stamp_s)
+        s_robot, _ = self.to_track(rx, ry)
+        fits = self.tape_map.fit(self.to_track, s_robot, nominal, self.lane_width, stamp_s)
+        snap = self._snapshot
+        snap.tape_fits = fits
+        snap.tape_d, snap.tape_measured = tape_positions(fits, nominal, self.lane_width)
+
+    def _try_lock(self, lane_dir: float, px: float, py: float) -> None:
+        """Fix the track frame at the median of lock_frames agreeing measurements."""
+        buf = self._lock_buffer
+        buf.append((lane_dir, px, py))
+        if len(buf) < buf.maxlen:
+            return
+        h0 = buf[0][0]
+        dh = [_wrap(h - h0) for h, _, _ in buf]
+        heading = h0 + median(dh)
+        if self.cfg.heading_alpha <= 0.0:
+            heading = self._heading                             # heading fixed by configuration
+        offsets = [y - math.tan(heading) * x for _, x, y in buf]
+        offset = median(offsets)
+        if median(abs(d - median(dh)) for d in dh) > self.cfg.lock_heading_spread_rad or \
+                median(abs(o - offset) for o in offsets) > self.cfg.lock_offset_spread_m:
+            return                                              # images disagree: keep looking
+        self._heading, self._offset = _wrap(heading), offset
+        self._track_initialized = True
+        self._snapshot.lane_locked = True
+
+    def _fuse_lane(self, lane: LaneResult, pose: Pose2D) -> bool:
+        """One confident LaneState -> centerline point + direction; False if rejected."""
         rx, ry, ryaw = pose
         W = self.lane_width
         lane_dir = _wrap(ryaw - lane.heading_error)          # bracketed-lane direction in odom
         if self._track_initialized and \
                 abs(_wrap(lane_dir - self._heading)) > self.cfg.max_heading_jump_rad:
-            return                                              # outlier (e.g. fake tape)
+            return False                                        # outlier (e.g. fake tape)
 
         # Which lane is bracketed?  k = 0 right lane, k = 1 left lane.
         k = 0
-        if self.num_lanes >= 2:
+        if self.num_lanes == 1:
+            if self._track_initialized:
+                # Outside the lane the detector brackets an imaginary neighbour lane.
+                _, d_robot = self.to_track(rx, ry)
+                if abs(d_robot - lane.lateral_error) > self.cfg.lane_ambiguity_tol * W:
+                    return False
+        else:
             if len(lane.tape_offsets_y) >= 3:
                 # All three tapes seen: the rightmost one is the right lane's right tape.
                 # Right-lane centre at the lookahead row -> lateral offset at the robot.
@@ -223,9 +297,10 @@ class LocalWorldModel:
             else:
                 _, d_robot = self.to_track(rx, ry)              # prediction from current frame
                 k_float = (d_robot - lane.lateral_error) / W
-                if self._track_initialized and 0.0 <= k_float <= self.num_lanes - 1 and \
-                        abs(k_float - round(k_float)) > self.cfg.lane_ambiguity_tol:
-                    return                                      # robot right on a tape: skip
+                k_near = min(max(round(k_float), 0), self.num_lanes - 1)
+                if self._track_initialized and \
+                        abs(k_float - k_near) > self.cfg.lane_ambiguity_tol:
+                    return False                 # robot on a tape, or an imaginary lane: skip
             k = int(round(min(max(k_float, 0.0), self.num_lanes - 1)))
         d_robot_meas = lane.lateral_error + k * W
 
@@ -234,12 +309,10 @@ class LocalWorldModel:
         nx, ny = -math.sin(lane_dir), math.cos(lane_dir)
         px, py = rx - d_robot_meas * nx, ry - d_robot_meas * ny
 
-        first = not self._track_initialized
-        if first:
-            if self.cfg.heading_alpha > 0.0:
-                self._heading = lane_dir
-            self._track_initialized = True
-        elif (
+        if not self._track_initialized:
+            self._try_lock(lane_dir, px, py)
+            return True
+        if (
             self.cfg.heading_alpha > 0.0
             and lane.left_detected
             and lane.right_detected
@@ -248,8 +321,8 @@ class LocalWorldModel:
             self._heading = _wrap(self._heading + self.cfg.heading_alpha *
                                   _wrap(lane_dir - self._heading))
         offset_meas = py - math.tan(self._heading) * px
-        a = 1.0 if first else self.cfg.offset_alpha
-        self._offset += a * (offset_meas - self._offset)
+        self._offset += self.cfg.offset_alpha * (offset_meas - self._offset)
+        return True
 
     # ================================================================ part 3: obstacles
     def detection_to_track(self, det: DetectedObstacle, pose: Pose2D):

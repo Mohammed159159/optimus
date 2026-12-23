@@ -234,3 +234,87 @@ def test_task1_has_no_left_lane():
     pose = (0.0, 0.0, 0.0)
     snap = wm.update_obstacles([box_seen_from(*pose, face_x=2.0, centre_y=0.40)], pose, 0.0)
     assert snap.tracked_obstacles[0].lane_id == LANE_UNKNOWN
+
+
+def tapes_seen_from(robot_x, robot_y, robot_yaw=0.0, tapes=(-0.20, 0.20), centre=0.0):
+    """Build a LaneState with the floor points of tapes lying along world x."""
+    lane = lane_seen_from(robot_y, robot_yaw, centre)
+    c, s = math.cos(robot_yaw), math.sin(robot_yaw)
+    for y_tape in tapes:
+        pts = []
+        for k in range(30):
+            dx, dy = 0.5 + 0.04 * k, y_tape - robot_y
+            pts.append((c * dx + s * dy, -s * dx + c * dy))
+        lane.tape_points.append(pts)
+    return lane
+
+
+def test_lane_locks_on_median_of_several_frames():
+    """Two wild frames out of ten must not decide the lane direction."""
+    wm = LocalWorldModel(num_lanes=1)
+    for k in range(10):
+        assert not wm.snapshot.lane_locked
+        bad = k in (0, 4)
+        wm.update_lane(LaneResult(lateral_error=0.3 if bad else 0.02,
+                                  heading_error=0.6 if bad else 0.1, confidence=1.0,
+                                  left_detected=True, right_detected=True), (0.0, 0.0, 0.0))
+    snap = wm.snapshot
+    assert snap.lane_locked
+    assert math.isclose(snap.track_heading, -0.1, abs_tol=1e-6)
+    assert abs(snap.track_y_offset + 0.02) < 0.002
+
+
+def test_lane_does_not_lock_while_frames_disagree():
+    """Alternating lanes 0.40 m apart never lock."""
+    wm = LocalWorldModel(num_lanes=1)
+    for k in range(40):
+        wm.update_lane(lane_seen_from(0.0, 0.0, 0.40 * (k % 2)), (0.0, 0.0, 0.0))
+    assert not wm.snapshot.lane_locked
+
+
+def test_imaginary_neighbour_lane_is_rejected_after_lock():
+    """Outside the lane the detector brackets a lane that does not exist (Task 1)."""
+    wm = LocalWorldModel(num_lanes=1)
+    for _ in range(10):
+        wm.update_lane(lane_seen_from(0.0), (0.0, 0.0, 0.0), 1.0)
+    wm.update_lane(lane_seen_from(0.22, lane_centre_y=0.40), (1.0, 0.22, 0.0), 2.0)
+    assert abs(wm.snapshot.track_y_offset) < 1e-9
+    assert wm.snapshot.last_lane_stamp_s == 1.0           # lane_age_s keeps growing
+
+
+def test_tapes_are_measured_where_they_really_are():
+    """A lane 0.42 m wide is reported as measured, not as the nominal 0.40 m."""
+    wm = LocalWorldModel(num_lanes=1)
+    for k in range(20):
+        wm.update_lane(tapes_seen_from(0.0, 0.0, tapes=(-0.21, 0.21)), (0.0, 0.0, 0.0), 0.03 * k)
+    snap = wm.snapshot
+    assert snap.tape_measured == [True, True]
+    assert abs(snap.tape_d[0] + 0.21) < 0.005 and abs(snap.tape_d[1] - 0.21) < 0.005
+
+
+def test_wrong_spacing_is_not_trusted_and_hidden_tape_is_inferred():
+    """Tapes 0.30 m apart are rejected; with one tape the other is one lane width away."""
+    wm = LocalWorldModel(num_lanes=1)
+    for k in range(20):
+        wm.update_lane(tapes_seen_from(0.0, 0.0, tapes=(-0.15, 0.15)), (0.0, 0.0, 0.0), 0.03 * k)
+    assert wm.snapshot.tape_measured == [False, False]
+    assert wm.snapshot.tape_d == [-0.20, 0.20]
+
+    wm = LocalWorldModel(num_lanes=1)
+    for k in range(20):
+        wm.update_lane(tapes_seen_from(0.0, 0.0, tapes=(0.22,)), (0.0, 0.0, 0.0), 0.03 * k)
+    assert wm.snapshot.tape_measured == [False, True]
+    assert abs(wm.snapshot.tape_d[0] + 0.18) < 0.005
+
+
+def test_single_frame_glare_is_not_mapped_and_reset_clears_map():
+    """A streak seen once is not tape; /world_model/reset forgets the map."""
+    wm = LocalWorldModel(num_lanes=1)
+    for k in range(20):
+        wm.update_lane(tapes_seen_from(0.0, 0.0), (0.0, 0.0, 0.0), 0.03 * k)
+    before = len(wm.tape_map.points())
+    assert before > 20
+    wm.update_lane(tapes_seen_from(0.0, 0.0, tapes=(-0.20, 0.13)), (0.0, 0.0, 0.0), 0.7)
+    assert len(wm.tape_map.points()) == before
+    wm.reset()
+    assert wm.tape_map.points() == [] and not wm.snapshot.lane_locked

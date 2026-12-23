@@ -1,5 +1,5 @@
-# Single obstacle description in the enclosing message's header.frame_id
-# (base_footprint in ObstacleArray; odom in EnvironmentState).
+# Single obstacle description: in base_footprint inside ObstacleArray, and in the track frame
+# (distance along / lateral offset from the right-lane centerline) inside EnvironmentState.
 
 uint8 LANE_UNKNOWN = 0
 uint8 LANE_RIGHT   = 1
