@@ -21,8 +21,8 @@ See [`docs/system.md`](../../docs/system.md) and the v2 design specs:
 | [`optimus_eval/sim_evaluator_node.py`](optimus_eval/sim_evaluator_node.py) | ROS 2 wrapper evaluating `/ground_truth/odom` in Gazebo | [Section 3](#3-simulation-evaluator--arcade-hud) |
 | [`optimus_eval/sim_hud_node.py`](optimus_eval/sim_hud_node.py) | PyQt5 always-on-top arcade scoreboard, mission & profile controls | [Section 3](#3-simulation-evaluator--arcade-hud) |
 | [`optimus_eval/hud_base.py`](optimus_eval/hud_base.py) | Shared PyQt5 Nord styling, RViz launcher, & profile YAML loader | [Section 3](#3-simulation-evaluator--arcade-hud) |
-| [`optimus_eval/hw_evaluator_node.py`](optimus_eval/hw_evaluator_node.py) | Milestone 2 hardware evaluator skeleton (no `/ground_truth/odom`) | [Section 4](#4-milestone-2-hardware-skeletons) |
-| [`optimus_eval/hw_hud_node.py`](optimus_eval/hw_hud_node.py) | Milestone 2 hardware trackside HUD skeleton | [Section 4](#4-milestone-2-hardware-skeletons) |
+| [`optimus_eval/hw_evaluator_node.py`](optimus_eval/hw_evaluator_node.py) | Milestone 2 hardware evaluator skeleton (no `/ground_truth/odom`) | [Section 4](#4-hardware-evaluation--hud) |
+| [`optimus_eval/hw_hud_node.py`](optimus_eval/hw_hud_node.py) | Hardware data source for the same arcade HUD | [Section 4](#4-hardware-evaluation--hud) |
 | [`optimus_eval/debug_viz_node.py`](optimus_eval/debug_viz_node.py) | Live subsystem error metrics & `/eval/debug_markers` (`MarkerArray`) | [Section 5](#5-live-debug-visualization--offline-benchmarks) |
 | [`config/evaluator_params.yaml`](config/evaluator_params.yaml) | Default geometry & hysteresis parameters for `sim_evaluator_node` | — |
 | [`benchmarks/`](benchmarks/README.md) | Offline MCAP bag analyzers & benchmark scripts | [`benchmarks/README.md`](benchmarks/README.md) |
@@ -88,16 +88,19 @@ Wraps `SimulationEvaluatorCore` for Gazebo runs (configured via [`config/evaluat
 
 ---
 
-## 4. Milestone 2 Hardware Skeletons
+## 4. Hardware Evaluation & HUD
 
-Physical hardware has no `/ground_truth/odom`, so Milestone 2 separates hardware evaluation and trackside monitoring into two skeleton nodes:
+Physical hardware has no `/ground_truth/odom`, so Milestone 2 separates hardware evaluation and trackside monitoring into two nodes (`hw_evaluator_node` is still a skeleton):
 
 - **`hw_evaluator_node` ([`optimus_eval/hw_evaluator_node.py`](optimus_eval/hw_evaluator_node.py)):**
   - Subscribes to `/odometry/filtered` (`Odometry`), `/environment/state` (`EnvironmentState`), and `/mission/status` (`MissionStatus`, `TransientLocal`), and exposes `/eval/elapsed_time`, `/eval/finished`, and `/eval/reset`.
   - *TODO(milestone2):* wire callbacks to compute estimated speed/accel profiles, perceived corridor clearances, and `MissionStatus`-latched start/finish times.
 - **`hw_hud_node` ([`optimus_eval/hw_hud_node.py`](optimus_eval/hw_hud_node.py)):**
-  - PyQt5 trackside HUD sharing [`hud_base.py`](optimus_eval/hud_base.py) styling; currently subscribes to `/mission/status` and `/safety/estop_active` (`Bool`) to drive the `IDLE` / `RUNNING` / `FINISHED` / `FAULT` status pill, timer, progress, and E-stop state.
-  - *TODO(milestone2):* wire 3S LiPo battery voltage, MCU watchdog health, and optional `/mission/start|stop|reset` buttons.
+  - The same window and controls as `sim_hud_node`: `HwHudNode` subclasses `SimHudNode` and replaces only the data sources and metric rows. Change the shared window in `sim_hud_node.py`.
+  - Shows mission state, planner message, timer, progress, speed, ESP32 link (`/wheel_states`), camera (`/camera/camera_info`), and E-stop lock. Tape touches and collisions are not scored, since there is no ground truth.
+  - RESET only calls `/optimus/reset_run`. Put the robot back at the start line first.
+  - Started by `hw_bringup.launch.py`; from a laptop on the same `ROS_DOMAIN_ID`, use `ros2 run optimus_eval hw_hud_node`.
+  - *TODO(milestone2):* battery voltage, once the firmware publishes it.
 
 ---
 
