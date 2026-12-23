@@ -5,7 +5,7 @@ function cfg = default_config()
     rootDir = fileparts(fileparts(mfilename('fullpath')));
 
     %% 1. Robot URDF (ONLY line you need to change to swap robots!)
-    cfg.urdf_path = fullfile(rootDir, 'config', 'robot_profiles', 'optimus.urdf');
+    cfg.urdf_path = fullfile(rootDir, 'config', 'robot_profiles', 'full_car_urdf', 'urdf', 'full_car_urdf.urdf');
 
     %% 2. Scenario & Mode Selection
     cfg.task = 2;                          % 1 = single lane, 2 = two-lane + obstacles

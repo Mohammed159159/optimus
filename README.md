@@ -40,7 +40,10 @@ auto_bonus/
 ├── config/
 │   ├── default_config.m              # Central config (URDF path, gains, speeds, task)
 │   └── robot_profiles/
-│       └── optimus.urdf              # Baseline standalone URDF
+│       ├── optimus.urdf              # Baseline standalone URDF
+│       └── full_car_urdf/            # Active SolidWorks URDF + full-resolution STL meshes
+│           ├── urdf/full_car_urdf.urdf
+│           └── meshes/*.STL          # base_link, camera, left/right_wheel, left/right_ball_wheel
 ├── +optimus/                         # Pure-MATLAB core (zero Simulink deps)
 │   ├── +urdf/                        # Generic URDF parser
 │   ├── +world/                       # Task 1 & Task 2 track/obstacle definitions
@@ -53,7 +56,8 @@ auto_bonus/
 ├── models/
 │   ├── optimus_sim.slx               # Cleanly wired Simulink-only model
 │   ├── optimus_simscape.slx          # Baseline 3D Simscape Multibody model
-│   └── optimus_simscape_v2.slx       # Upgraded 3D Simscape model (spinning wheels + 50 ms motor lag)
+│   ├── optimus_simscape_v2.slx       # Upgraded 3D Simscape model (spinning wheels + 50 ms motor lag)
+│   └── full_car_simscape.slx         # Active 3D Simscape model with full-res full_car_urdf STL meshes
 └── scripts/
     ├── optimus_live_gui.m            # Interactive live dashboard (1-click 3D + live RGB-D + drawn path)
     ├── build_optimus_model.m         # Programmatically builds models/optimus_sim.slx
@@ -81,7 +85,7 @@ startup
 optimus_live_gui
 ```
 - **Pickers:** `Task`, `Controller` (`Pure Pursuit` / `PID + Curvature FF`), `Planner` (`Quintic` / `Cubic` / `Step`), `Profile` (`safe` / `fast` / `turbo`), `Estimator` (`EKF` / `Wheel Only`), and **`Load URDF...`**.
-- **`Launch 3D + Live GUI`:** One click starts the 3D Simscape model (`optimus_simscape_v2`) paced at `1x` real time while updating the GUI live at `12 Hz`:
+- **`Launch 3D + Live GUI`:** One click starts the active 3D Simscape model (`full_car_simscape.slx` with full-resolution STL meshes, paced at `1x` real time) while updating the GUI live at `12 Hz`:
   - Top-right **2D Track** with gold live planned path, blue executed trail, red dashed EKF estimate, rotating URDF footprint, and cyan FOV cone.
   - Bottom-left **Live RGB Camera** with cyan lane-tape pixel mask, green obstacle bounding box, and red centroid crosshair.
   - Bottom-right **Live Depth Camera** heatmap (`turbo`).

@@ -180,7 +180,7 @@ function fig = optimus_live_gui()
         btnRun.Enable = 'on';
 
         % Close all loaded Simulink / Simscape models & Mechanics Explorer tabs
-        for mName = {'optimus_simscape_v2', 'optimus_simscape', 'optimus_sim'}
+        for mName = {'full_car_simscape', 'optimus_simscape_v2', 'optimus_simscape', 'optimus_sim'}
             m = mName{1};
             if bdIsLoaded(m)
                 try
@@ -293,16 +293,20 @@ function fig = optimus_live_gui()
 
         % Try launching 3D Simscape + live GUI polling in sync!
         rootDir = fileparts(fileparts(mfilename('fullpath')));
+        fcPath = fullfile(rootDir, 'models', 'full_car_simscape.slx');
         v2Path = fullfile(rootDir, 'models', 'optimus_simscape_v2.slx');
         v1Path = fullfile(rootDir, 'models', 'optimus_simscape.slx');
-        if isfile(v2Path)
+        if isfile(fcPath)
+            activeMdl = 'full_car_simscape';
+            mdlPath = fcPath;
+        elseif isfile(v2Path)
             activeMdl = 'optimus_simscape_v2';
             mdlPath = v2Path;
         elseif isfile(v1Path)
             activeMdl = 'optimus_simscape';
             mdlPath = v1Path;
         else
-            activeMdl = 'optimus_simscape_v2';
+            activeMdl = 'full_car_simscape';
             mdlPath = build_optimus_simscape('urdf', c.urdf_path, 'task', c.task, ...
                 'open', false, 'model_name', activeMdl);
         end

@@ -227,6 +227,36 @@ function modelPath = build_optimus_simscape(varargin)
     % Copy all remaining physical blocks & lines natively
     Simulink.BlockDiagram.copyContentsToSubSystem(tmpMdl, robotSub);
 
+    % Resolve any relative STL/mesh paths in File Solid blocks to absolute paths
+    % so full-resolution meshes always load regardless of MATLAB working directory.
+    urdfDir = fileparts(cfg.urdf_path);
+    meshAll = find_system(robotSub, 'LookUnderMasks', 'all', 'Type', 'Block');
+    nMeshes = 0;
+    for i = 1:numel(meshAll)
+        b = meshAll{i};
+        try
+            fn = get_param(b, 'ExtGeomFileName');
+            if ~isempty(fn)
+                if ~isfile(fn)
+                    cand = fullfile(urdfDir, fn);
+                    if isfile(cand)
+                        % Normalize path
+                        sInfo = dir(cand);
+                        absMesh = fullfile(sInfo.folder, sInfo.name);
+                        set_param(b, 'ExtGeomFileName', absMesh);
+                        nMeshes = nMeshes + 1;
+                    end
+                else
+                    nMeshes = nMeshes + 1;
+                end
+            end
+        catch
+        end
+    end
+    if nMeshes > 0
+        fprintf('[Optimus Simscape] Loaded %d full-resolution STL/mesh File Solid blocks.\n', nMeshes);
+    end
+
     % Guarantee zero duplicate Solver / Mechanism / World blocks inside Robot_URDF
     dupAll = find_system(robotSub, 'SearchDepth', 1, 'Type', 'Block');
     for i = 1:numel(dupAll)

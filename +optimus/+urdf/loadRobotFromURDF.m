@@ -80,6 +80,9 @@ function robot = loadRobotFromURDF(urdfPath)
         if ~isempty(leftLink) && leftLink.hasCylinder
             robot.wheel_radius = leftLink.cylRadius;
             robot.wheel_width = leftLink.cylLength;
+        elseif leftWheelJoint.originXYZ(3) > 0.005
+            % Mesh-based SolidWorks URDF: wheel axle height above ground = wheel radius
+            robot.wheel_radius = leftWheelJoint.originXYZ(3);
         end
     end
 
@@ -103,14 +106,21 @@ function robot = loadRobotFromURDF(urdfPath)
     camJoint = findJointByPattern(joints, {'camera'});
     if ~isempty(camJoint) && ~contains(lower(camJoint.name), 'optical')
         robot.camera_x = camJoint.originXYZ(1);
-        % Camera height above ground = base_link height (wheel_radius) + joint z
+        % Camera height above ground: use base_footprint offset if present, else base_link is on floor
         baseJoint = findJointByPattern(joints, {'base_footprint'});
-        zBase = robot.wheel_radius;
         if ~isempty(baseJoint)
             zBase = baseJoint.originXYZ(3);
+        else
+            zBase = 0.0;
         end
         robot.camera_z = zBase + camJoint.originXYZ(3);
-        robot.camera_pitch_rad = camJoint.originRPY(2);
+        % Handle SolidWorks rotated camera mounts (e.g., rpy=[pi, -1.2566, 0] -> ~18 deg down)
+        rawPitch = camJoint.originRPY(2);
+        if abs(camJoint.originRPY(1)) > 2.0 && rawPitch < -0.5
+            robot.camera_pitch_rad = max(0.0, (pi / 2.0) + rawPitch);
+        else
+            robot.camera_pitch_rad = rawPitch;
+        end
     end
 
     % Derived outer envelope (matches optimus_description/config/robot_params.yaml)

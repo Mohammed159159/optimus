@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This URDF was automatically created by SolidWorks to URDF Exporter! Originally created by Stephen Brawner (brawner@gmail.com) 
+     Commit Version: 1.6.0-4-g7f85cfe  Build Version: 1.6.7995.38578
+     For more information, please see http://wiki.ros.org/sw_urdf_exporter -->
+<robot
+  name="full_car_urdf">
+  <link
+    name="base_link">
+    <inertial>
+      <origin
+        xyz="-0.00278066670041718 -0.00182052224822557 0.0417010589717236"
+        rpy="0 0 0" />
+      <mass
+        value="0.7739456516287" />
+      <inertia
+        ixx="0.00196356142734071"
+        ixy="-2.06292381592356E-06"
+        ixz="-6.94236653285622E-06"
+        iyy="0.00343370158450705"
+        iyz="-8.84622838401197E-09"
+        izz="0.00531590592028559" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/base_link.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.8 0.8 0.8 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/base_link.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <link
+    name="left_wheel">
+    <inertial>
+      <origin
+        xyz="2.02721661679561E-09 4.90864635049881E-09 4.97392291327614E-05"
+        rpy="0 0 0" />
+      <mass
+        value="0.0647442642625465" />
+      <inertia
+        ixx="4.29542810978306E-05"
+        ixy="-1.33598106763417E-09"
+        ixz="-1.31282964684584E-12"
+        iyy="4.29551619296852E-05"
+        iyz="-3.80550642761036E-12"
+        izz="7.20664828501392E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/left_wheel.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.792156862745098 0.819607843137255 0.933333333333333 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/left_wheel.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="left_wheel_joint"
+    type="continuous">
+    <origin
+      xyz="-0.1108 0.13648 0.0359"
+      rpy="1.5708 0 0" />
+    <parent
+      link="base_link" />
+    <child
+      link="left_wheel" />
+    <axis
+      xyz="0 0 1" />
+  </joint>
+  <link
+    name="right_wheel">
+    <inertial>
+      <origin
+        xyz="2.57638055334297E-09 -2.492288458944E-10 -4.97384363049398E-05"
+        rpy="0 0 0" />
+      <mass
+        value="0.0647443217610868" />
+      <inertia
+        ixx="4.295430930669E-05"
+        ixy="-1.33504772931788E-09"
+        ixz="2.82462564672119E-12"
+        iyy="4.29551877940054E-05"
+        iyz="-4.05574161722826E-13"
+        izz="7.20665358725434E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/right_wheel.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.792156862745098 0.819607843137255 0.933333333333333 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/right_wheel.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="right_wheel_joint"
+    type="continuous">
+    <origin
+      xyz="-0.1108 -0.13648 0.0359"
+      rpy="1.5708 0 0" />
+    <parent
+      link="base_link" />
+    <child
+      link="right_wheel" />
+    <axis
+      xyz="0 0 1" />
+  </joint>
+  <link
+    name="camera">
+    <inertial>
+      <origin
+        xyz="-0.000135999479495726 -1.08008923997427E-05 -0.0124437529167546"
+        rpy="0 0 0" />
+      <mass
+        value="0.039892047567783" />
+      <inertia
+        ixx="2.59723299382947E-05"
+        ixy="1.15795101277883E-10"
+        ixz="1.81907810055905E-08"
+        iyy="2.8502816454749E-06"
+        iyz="6.73914870911114E-09"
+        izz="2.63414777378296E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/camera.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.792156862745098 0.819607843137255 0.933333333333333 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/camera.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="camera_joint"
+    type="fixed">
+    <origin
+      xyz="0.18096 0 0.14705"
+      rpy="3.1416 -1.2566 0" />
+    <parent
+      link="base_link" />
+    <child
+      link="camera" />
+    <axis
+      xyz="0 0 0" />
+  </joint>
+  <link
+    name="right_ball_wheel">
+    <inertial>
+      <origin
+        xyz="0 2.97796259873806E-10 0.00501401124864198"
+        rpy="0 0 0" />
+      <mass
+        value="0.0100129882402096" />
+      <inertia
+        ixx="6.44347057218138E-07"
+        ixy="5.98839318984432E-22"
+        ixz="-1.03474305593575E-22"
+        iyy="7.13383323067225E-07"
+        iyz="3.31769628683962E-14"
+        izz="9.55320594815078E-07" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/right_ball_wheel.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.792156862745098 0.819607843137255 0.933333333333333 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/right_ball_wheel.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="right_ball_wheel_joint"
+    type="fixed">
+    <origin
+      xyz="0.098 -0.083 -0.0010625"
+      rpy="0 0 1.5708" />
+    <parent
+      link="base_link" />
+    <child
+      link="right_ball_wheel" />
+    <axis
+      xyz="0 0 0" />
+  </joint>
+  <link
+    name="left_ball_wheel">
+    <inertial>
+      <origin
+        xyz="0 2.9779623211823E-10 0.00501401124864198"
+        rpy="0 0 0" />
+      <mass
+        value="0.0100129882402096" />
+      <inertia
+        ixx="6.44347057218139E-07"
+        ixy="7.93962974296139E-22"
+        ixz="-7.20964759629247E-22"
+        iyy="7.13383323067226E-07"
+        iyz="3.31769629974364E-14"
+        izz="9.55320594815079E-07" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/left_ball_wheel.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.792156862745098 0.819607843137255 0.933333333333333 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="../meshes/left_ball_wheel.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="left_ball_wheel_joint"
+    type="fixed">
+    <origin
+      xyz="0.098 0.083 -0.0010625"
+      rpy="0 0 1.5708" />
+    <parent
+      link="base_link" />
+    <child
+      link="left_ball_wheel" />
+    <axis
+      xyz="0 0 0" />
+  </joint>
+</robot>

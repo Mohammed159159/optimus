@@ -6,6 +6,7 @@ MathWorks/
 slprj/
 *.slxc
 *.autosave
+*.original
 *.asv
 *.m~
 *.mexw64
