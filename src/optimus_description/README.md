@@ -62,10 +62,10 @@ The values come from the SolidWorks export in [`meshes/`](meshes). They are Xacr
 
 | Value | Also in |
 |---|---|
-| Wheels | `hw_bringup.launch.py`, `mjcf/optimus.xml`, `mujoco_sim_core.py`, `mujoco_sim_node.py`, `wheel_command_node.cpp`, `joint_state_odom_node.cpp`, `evaluator_params.yaml` |
+| Wheels | `hw_bringup.launch.py`, `mjcf/optimus.xml`, `mujoco_sim_core.py`, `mujoco_sim_node.py`, `wheel_command_node.cpp`, `control_params.yaml`, `joint_state_odom_node.cpp`, `evaluator_params.yaml` |
 | `robot_width` | `control_params.yaml` |
 | Camera | `hw_bringup.launch.py`, `perception.launch.py`, `mjcf/optimus.xml` |
-| Chassis, casters | `mjcf/optimus.xml`, `evaluator_params.yaml` |
+| Chassis, casters | `control_params.yaml` (lane guard footprint), `mjcf/optimus.xml`, `evaluator_params.yaml` |
 
 **Differences from the raw export:** `base_link` is moved to the drive axle midpoint, both wheels turn about `+y` (the export gives the right wheel a zero axis), and the ball casters touch the ground (the export has them 3 mm below the wheels).
 

@@ -12,7 +12,7 @@ Each document owns one concern so teammates can reference the exact contract the
 |---|---|
 | [`architecture.md`](./architecture.md) | 6-stage ROS 2 pipeline, canonical topic/frame/QoS contract, TF tree, `world_model_node` (Option B), `twist_mux` arbitration, and two-level decoupling pattern |
 | [`interfaces.md`](./interfaces.md) | Frozen `optimus_interfaces` (`v0.2.0`) definitions (7 `.msg` files), mission/world-model/EKF service contracts, `CMakeLists.txt`, `package.xml`, and contract verification commands |
-| [`mission_and_fsm.md`](./mission_and_fsm.md) | 9-state mission FSM (Task 1 & Task 2), state-to-mode mapping, gated two-signal finish detection, tape-end coasting, and `< 30 s` between-run reset workflow |
+| [`mission_and_fsm.md`](./mission_and_fsm.md) | 10-state mission FSM (Task 1 & Task 2), state-to-mode mapping, gated two-signal finish detection, tape-end coasting, and `< 30 s` between-run reset workflow |
 | [`simulation_and_workspace.md`](./simulation_and_workspace.md) | 9-package workspace layout (`optimus_eval` extracted), configurable robot geometry baseline, Task 1/2 world coordinates, explicit Gazebo Harmonic URDF `<topic>` scoping, `ros_gz_bridge` (`gz.msgs.*`) & `ros_gz_image`, EKF guardrails, bringup presets, apt/`rosdep` environment setup, and L0–L3 verification |
 | [`parallel_workflow.md`](./parallel_workflow.md) | Parallel sub-team development & evaluation workflow: `sim_bringup.launch.py` `dev_mode` isolation matrix (`disabled` default), Gazebo mock harnesses, MCAP bag recording/replay, Perception's 3 modes, and centralized `optimus_eval` benchmarking |
 | [`operator_workflow.md`](./operator_workflow.md) | Operator workflow & runtime tooling: `supervisor_node` (`/optimus/reset_run` + sim E-stop), live `safe/fast/turbo` profile switching, `scripts/run.sh`, `scripts/rviz.sh`, and HUD operator controls |
@@ -44,7 +44,7 @@ Each document owns one concern so teammates can reference the exact contract the
    - Replaced ambiguous `Obstacle.x` with unambiguous `x_front`, `y_center`, `width`, `length`, `height`, `lane_id`, and `confirmed`.
    - Added `tape_offsets_y[]` to `LaneState.msg` so Task 2's three parallel black tapes are representable cleanly.
    - Froze `TrajectoryPoint.left_bound` / `right_bound` as **raw drivable clearance**; `robot_width` and `safety_margin` live in YAML.
-   - Added `EnvironmentState.msg` (including lane detection status for finish-line & coasting logic) and `MissionStatus.msg` (all 9 FSM states).
+   - Added `EnvironmentState.msg` (including lane detection status for finish-line & coasting logic) and `MissionStatus.msg` (all 10 FSM states).
    - Added `/mission/start`, `/mission/stop`, `/mission/reset`, `/world_model/reset`, and `/set_pose` service contracts.
 3. **Anchored ROS 2 Jazzy & Gazebo Harmonic guardrails:** Native `gz.msgs.*` types, explicit URDF `<topic>` scoping (including Harmonic `rgbd_camera` `/camera/image` & `/camera/depth_image` sub-topic naming), `/clock` isolation, explicit QoS rules, C++ `rclcpp::create_timer` + startup/reset guards, locked EKF configuration, `twist_mux` command arbitration, and a reproducible `apt`/`rosdep` setup script spec.
 4. **Reconciled subtle review-stage edge cases:**

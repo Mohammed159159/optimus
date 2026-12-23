@@ -63,14 +63,20 @@ float64[] tape_offsets_y
 # Optional sampled centerline points in base_footprint (z = 0.0).
 # Populated by IPM / polynomial-fit detectors; may be left empty by centroid detectors.
 geometry_msgs/Point[] centerline
+
+# Floor points of every detected tape in base_footprint (z = 0.0), one tape after another.
+# tape_sizes[i] is the number of consecutive tape_points that belong to tape i.
+# world_model_node stores these to map the real tapes; detectors may leave both empty.
+geometry_msgs/Point[] tape_points
+uint32[] tape_sizes
 ```
 
 ### 2.2 `msg/Obstacle.msg`
-Unambiguous geometric + semantic obstacle record. Coordinate fields (`x_front`, `y_center`) are expressed in the **enclosing message's `header.frame_id`** (`base_footprint` inside `ObstacleArray`; `odom` inside `EnvironmentState`).
+Unambiguous geometric + semantic obstacle record. Coordinate fields (`x_front`, `y_center`) are expressed in the **enclosing message's `header.frame_id`** (`base_footprint` inside `ObstacleArray`), except inside `EnvironmentState`, where they are in the **track frame**.
 
 ```text
-# Single obstacle description in the enclosing message's header.frame_id
-# (base_footprint in ObstacleArray; odom in EnvironmentState).
+# Single obstacle description: in base_footprint inside ObstacleArray, and in the track frame
+# (distance along / lateral offset from the right-lane centerline) inside EnvironmentState.
 
 uint8 LANE_UNKNOWN = 0
 uint8 LANE_RIGHT   = 1
@@ -140,11 +146,25 @@ bool left_tape_detected
 bool right_tape_detected
 uint32 tape_lost_frames         # consecutive frames with both tapes absent
 
+# True once several agreeing images have fixed the track frame. Never drive before this.
+bool lane_locked
+
+# Seconds since a lane measurement was last accepted (grows on tape loss, glare or outliers).
+float64 lane_age_s
+
+# Lateral position of every tape centre line in the track frame [m], right to left
+# (num_lanes + 1 values; nominally -0.20, +0.20[, +0.60]). A tape that is not measured holds
+# the position implied by a measured neighbour, or its nominal position if there is none.
+float64[] tape_d
+# tape_measured[i] is true when tape_d[i] was fitted to recently seen tape points.
+bool[] tape_measured
+
 # Semantic lane occupancy derived from confirmed tracked_obstacles ahead
 bool right_lane_blocked
 bool left_lane_blocked
 
-# Persistent tracked obstacles expressed in header.frame_id ("odom").
+# Persistent tracked obstacles in the TRACK frame: x_front is measured along the track (same
+# axis as progress_s) and y_center from the right-lane centerline (+left). Not odom x/y.
 # Includes obstacles still beside/just behind the robot until safely cleared.
 Obstacle[] tracked_obstacles
 ```
@@ -197,7 +217,14 @@ uint8 MODE_LANE_KEEP    = 1   # Track lane centerline smoothly
 uint8 MODE_SWITCH_LEFT  = 2   # Execute +lane_width S-curve into left lane
 uint8 MODE_SWITCH_RIGHT = 3   # Execute -lane_width S-curve into right lane
 uint8 MODE_FINISH       = 4   # Smooth deceleration ramp v -> 0 along straight heading, then latch stop
+uint8 MODE_SEARCH       = 5   # Turn in place at turn_rate to find and face the lane; points[] is empty
 uint8 mode
+
+# Yaw rate for MODE_SEARCH [rad/s, CCW positive]; 0.0 in every other mode.
+float64 turn_rate
+
+# Lane direction in odom [rad]. left_bound/right_bound are measured perpendicular to it.
+float64 track_heading
 
 # Nominal target cruise speed [m/s] (fallback for controllers that ignore per-point v; 0.0 on STOP/FINISH)
 float64 target_speed
@@ -208,7 +235,7 @@ TrajectoryPoint[] points
 ```
 
 ### 2.7 `msg/MissionStatus.msg`
-Published by `behavior_planner_node` on `/mission/status` (`Reliable`, `Transient Local`, depth 1, `10 Hz`) to expose the full 9-state FSM for operator scripts, RViz overlays, and `rosbag2` logs.
+Published by `behavior_planner_node` on `/mission/status` (`Reliable`, `Transient Local`, depth 1, `10 Hz`) to expose the full 10-state FSM for operator scripts, RViz overlays, and `rosbag2` logs.
 
 ```text
 # High-level mission FSM status published by behavior_planner_node.
@@ -226,6 +253,9 @@ uint8 STATE_SWITCH_LEFT  = 5
 uint8 STATE_FOLLOW_LEFT  = 6
 uint8 STATE_SWITCH_RIGHT = 7
 uint8 STATE_FINISH       = 8
+
+# Pre-run: turning in place to find the lane (after /mission/start with no lane locked)
+uint8 STATE_SEARCH_LANE  = 9
 
 uint8 state
 

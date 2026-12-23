@@ -161,6 +161,7 @@ To satisfy PDF §5.3 (*Environment representation*) without heavy SLAM or Nav2 c
 ## 5. Command Arbitration & Safety Boundary (`twist_mux`)
 
 - `motion_controller_node` publishes to `/cmd_vel_nav` (never directly to `/cmd_vel`).
+- **Lane guard** (`optimus_control/lane_guard.hpp`): compares every robot corner, now and `lane_guard_horizon_s` ahead, with the tape edges in `left_bound`/`right_bound`. It slows down near a tape, crawls when a corner is or will be over it, and stops when the robot cannot recover. The clearance is published on `/control/lane_clearance`.
 - `twist_mux` arbitrates inputs into the single `/cmd_vel` output:
   - **Lock:** `/safety/estop_active` (`priority: 255`, `timeout: 0.5 s` — missing heartbeat or `true` masks all motion inputs).
   - **Teleop:** `/cmd_vel_teleop` (`priority: 100`, `timeout: 0.5 s` — operator overrides autonomy during testing).

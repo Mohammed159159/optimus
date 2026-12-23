@@ -137,7 +137,7 @@ The repository follows a clean trunk-based Pull Request workflow:
 - [`optimus_simulation`](../src/optimus_simulation/README.md) — Gazebo Harmonic worlds, bridges, `twist_mux`, and `dev_mode` mocks.
 - [`optimus_estimation`](../src/optimus_estimation/README.md) — `ekf_rl` (`robot_localization` + `sensor_covariance_node`) and `wheel_only` benchmark backend.
 - [`optimus_perception`](../src/optimus_perception/README.md) — Lane/obstacle detectors and `world_model_node` (Option B).
-- [`optimus_planning`](../src/optimus_planning/README.md) — 9-state `MissionFSM` and `TrajectoryGeneratorBase`.
+- [`optimus_planning`](../src/optimus_planning/README.md) — 10-state `MissionFSM` and `TrajectoryGeneratorBase`.
 - [`optimus_control`](../src/optimus_control/README.md) — C++17 `motion_controller_node`, `TrackerBase` (`pid`, `pure_pursuit`), and `VelocitySmoother`.
 - [`optimus_eval`](../src/optimus_eval/README.md) — `evaluator.py`, `sim_evaluator_node`, PyQt5 `sim_hud_node`, benchmarks, RViz2, and PlotJuggler assets.
 - [`optimus_bringup`](../src/optimus_bringup/README.md) — `sim_bringup.launch.py`, `supervisor_node`, and `safe`/`fast`/`turbo` presets.

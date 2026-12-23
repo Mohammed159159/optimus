@@ -4,7 +4,7 @@ This document defines the deterministic Finite State Machine in `behavior_planne
 
 ---
 
-## 1. Nine-State Mission FSM
+## 1. Ten-State Mission FSM
 
 ### 1.1 State Catalog & `LocalTrajectory.mode` Mapping
 
@@ -18,6 +18,7 @@ This document defines the deterministic Finite State Machine in `behavior_planne
 | `STATE_SWITCH_LEFT` | No | Yes | `MODE_SWITCH_LEFT` | Execute smooth `+lane_width` (`+0.40 m`) S-curve into left lane |
 | `STATE_FOLLOW_LEFT` | No | Yes | `MODE_LANE_KEEP` | Track left lane centerline until Obstacle 2 triggers switch back |
 | `STATE_SWITCH_RIGHT` | No | Yes | `MODE_SWITCH_RIGHT` | Execute smooth `-lane_width` (`-0.40 m`) S-curve back into right lane |
+| `STATE_SEARCH_LANE` | Yes | Yes | `MODE_SEARCH` | Turn in place (`turn_rate`) to find and face the lane; only after `/mission/start` |
 | `STATE_FINISH` | Yes | Yes | `MODE_FINISH` | Reached `10.0 m` finish line; smooth deceleration ramp `v -> 0` along straight heading, then latch standstill |
 
 > **Section 8 Code-Review Compliance:** Transitions out of `STATE_FOLLOW_RIGHT` and `STATE_FOLLOW_LEFT` are triggered **strictly by confirmed obstacles in `/environment/state`** (`right_lane_blocked` / `left_lane_blocked` and distance-to-obstacle thresholds), **never** by hardcoded `x = 4.0 m` or `x = 8.0 m` track positions.
@@ -27,7 +28,14 @@ This document defines the deterministic Finite State Machine in `behavior_planne
 ```mermaid
 stateDiagram-v2
     [*] --> IDLE
-    IDLE --> READY : /environment/state & /odometry/filtered fresh (automatic)
+    IDLE --> READY : inputs fresh & lane locked (automatic)
+    IDLE --> SEARCH_LANE : /mission/start with no lane locked
+    READY --> SEARCH_LANE : /mission/start while tilted
+    SEARCH_LANE --> READY : lane locked & robot facing it (started from IDLE)
+    SEARCH_LANE --> FOLLOW_RIGHT : robot faces the lane (started from READY)
+    SEARCH_LANE --> IDLE : full sweep without finding a lane
+    SEARCH_LANE --> STOPPED : /mission/stop
+    SEARCH_LANE --> ERROR : sensor/EKF/world_model timeout
     READY --> FOLLOW_RIGHT : /mission/start
 
     FOLLOW_RIGHT --> SWITCH_LEFT : [Task 2] confirmed right-lane obstacle in trigger window & left lane clear & no pass lock
@@ -41,6 +49,8 @@ stateDiagram-v2
     SWITCH_RIGHT --> FINISH : odometry backstop
 
     READY --> STOPPED : /mission/stop
+    FOLLOW_RIGHT --> STOPPED : lane lost for lane_lost_stop_s before finish_arm_x
+    FOLLOW_LEFT --> STOPPED : lane lost for lane_lost_stop_s before finish_arm_x
     FOLLOW_RIGHT --> STOPPED : /mission/stop
     SWITCH_LEFT --> STOPPED : /mission/stop
     FOLLOW_LEFT --> STOPPED : /mission/stop
@@ -66,7 +76,10 @@ stateDiagram-v2
 - **`MODE_FINISH` (`STATE_FINISH`):** `behavior_planner_node` latches `STATE_FINISH`, continues emitting a short straight extension of `points[]` along `track_heading` with `target_speed = 0.0`, and `optimus_control` **ramps `v -> 0` smoothly through the deceleration limiter** while holding heading so the robot does not skid or swerve across the tape at high speed. Once `|v| < v_stop_eps`, motion latches to zero until reset.
 
 ### 1.4 Lifecycle & Operator Services
-- The robot starts in `STATE_IDLE`. Once `/environment/state` and `/odometry/filtered` are both fresh (`input_timeout_s`, default `0.5 s`), the FSM transitions **automatically** to `STATE_READY`.
+- The robot starts in `STATE_IDLE`. Once `/environment/state` and `/odometry/filtered` are both fresh (`input_timeout_s`, default `0.5 s`), and `EnvironmentState.lane_locked` is true, the FSM transitions **automatically** to `STATE_READY`.
+- With no lane locked, the robot stays in `IDLE` and does not move. `/mission/start` then starts `STATE_SEARCH_LANE`: it turns in place up to `search_angle_rad` to each side, holds still while a lane is in view so `world_model_node` can lock it, turns to face it, and arms `READY`. A second `/mission/start` begins the run.
+- `/mission/start` from `READY` with the robot tilted more than `start_face_tol_rad` passes through `STATE_SEARCH_LANE` to face the lane, then continues to `FOLLOW_RIGHT` on its own.
+- While running before `finish_arm_x`, `lane_age_s > lane_lost_slow_s` limits the speed to `lane_lost_speed`, and `lane_age_s > lane_lost_stop_s` transitions to `STOPPED` (resumable with `/mission/start`).
 - `/mission/start` from `READY` transitions to `FOLLOW_RIGHT` (run memory cleared, `elapsed_time_s = 0`).
 - `/mission/stop` transitions any `READY` / running / `FINISH` state to `STOPPED` (immediate zero velocity). `IDLE` and `ERROR` already hold zero velocity and are unchanged.
 - `/mission/start` from `STOPPED` **resumes the previous lane**: `FOLLOW_*` resumes as-is; an interrupted `SWITCH_*` reverts to its **source** lane's `FOLLOW_*`, drops that switch's pass lock, and re-decides on the next tick. A run stopped from `FINISH` is not resumable. Start is rejected while inputs are stale.

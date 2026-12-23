@@ -16,7 +16,7 @@ Split the `colcon` workspace (`src/`) into **9 thin, role-aligned packages** so 
 | `optimus_eval` | `ament_python` | Python | Shared pure-Python `evaluator.py` core, `hud_base.py`, `sim_evaluator_node`, `sim_hud_node`, M2 `hw_evaluator_node`/`hw_hud_node` skeletons, `benchmarks/`, `rviz/`, `plotjuggler/` | Launch args (`enable_evaluator`, `enable_hud`) |
 | `optimus_estimation` | `ament_cmake` | C++ / YAML | `robot_localization` EKF YAML profiles + optional custom C++ EKF/UKF | Launch arg (`estimator:=ekf_rl\|custom`) |
 | `optimus_perception` | `ament_python` | Python | `lane_detector_node`, `obstacle_detector_node`, and **`world_model_node`** (PDF §5.3 environment representation) | YAML params (`lane_algo`, `obstacle_algo`) |
-| `optimus_planning` | `ament_python` | Python | `behavior_planner_node` (9-state Task 1/2 FSM + swappable trajectory generators) | YAML params (`planner_algo`, `task_mode`) |
+| `optimus_planning` | `ament_python` | Python | `behavior_planner_node` (10-state Task 1/2 FSM + swappable trajectory generators) | YAML params (`planner_algo`, `task_mode`) |
 | `optimus_control` | `ament_cmake` | C++17 | `motion_controller_node` (`TrackerBase` → PID, Stanley, Pure Pursuit, LTV-MPC) + accel limiter | YAML param (`controller_type`) |
 | `optimus_bringup` | `ament_python` | Python / YAML | Top-level launch files (`dev_mode` isolation, `rviz:=false`, `profile:=safe\|fast\|turbo`), `supervisor_node` (`/optimus/reset_run` + sim E-stop), `twist_mux` config, speed profiles (`safe/fast/turbo`) | Single entry point |
 
