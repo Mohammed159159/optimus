@@ -21,7 +21,7 @@ See [`scripts/README.md`](../../scripts/README.md#setup_operator_envsh).
 ## Launch (`launch/operator.launch.py`)
 
 ```bash
-ros2 launch optimus_operator operator.launch.py task:=1 profile:=safe
+ros2 launch optimus_operator operator.launch.py
 ros2 launch optimus_operator operator.launch.py rviz:=false            # HUD only
 ros2 launch optimus_operator operator.launch.py rviz_config:=perception_debug
 ```
@@ -31,10 +31,9 @@ ros2 launch optimus_operator operator.launch.py rviz_config:=perception_debug
 | `hud` | `true` | Open the arcade HUD (`hw_hud_node`) |
 | `rviz` | `true` | Open RViz with the robot model |
 | `rviz_config` | `e2e_debug` | Path, or file name in [`optimus_eval/rviz`](../optimus_eval/rviz/README.md) |
-| `task`, `profile` | `1`, `safe` | Shown on the HUD; use the same values as on the robot |
 | `joint_state_topic` | `/wheel_states` | ESP32 `JointState` topic, for the HUD's ESP32 link check |
 
-It stops with an error when there is no display.
+The HUD reads the task (`/mission/status`) and speed profile (`/optimus/profile`) from the robot, and its SAFE / FAST / TURBO buttons ask the robot's `supervisor_node` to switch, so no profile files are needed here. It stops with an error when there is no display.
 
 ## Network
 

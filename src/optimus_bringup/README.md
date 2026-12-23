@@ -104,7 +104,7 @@ Run with `--show-args` for the full list.
 
 ---
 
-## 3. Reset & E-Stop Supervisor (`supervisor_node`)
+## 3. Reset, Speed Profile & E-Stop Supervisor (`supervisor_node`)
 
 [`supervisor_node.py`](optimus_bringup/supervisor_node.py) runs under a `MultiThreadedExecutor` (`num_threads=4`) with a `MutuallyExclusiveCallbackGroup` for `/optimus/reset_run` and a `ReentrantCallbackGroup` for outgoing service clients, preventing service deadlocks.
 
@@ -120,6 +120,17 @@ Calling `/optimus/reset_run` executes the following sequence strictly in order (
 4. **`/world_model/reset`** (`std_srvs/srv/Trigger`) — snapshot fresh run origin and clear perception buffers
 5. **`/eval/reset`** (`std_srvs/srv/Trigger`) — reset evaluator metrics
 6. **`/mission/reset`** (`std_srvs/srv/Trigger`) — return mission FSM to `READY` and clear `_estop_active`
+
+### Speed Profiles
+
+`supervisor_node` owns the speed profiles in [`config/profiles/`](config/profiles/) (`safe`, `fast`, `turbo`), so they exist only where the stack runs. The launch files load the chosen `profile` into the planner and controller at startup and pass it to `supervisor_node`.
+
+- **Switch live** by setting the `profile` parameter, as the HUD buttons do:
+  ```bash
+  ros2 param set /supervisor_node profile fast
+  ```
+  The supervisor loads the YAML ([`profiles.py`](optimus_bringup/profiles.py)) and sets it on `/behavior_planner_node` and `/motion_controller_node`. The change is accepted only once they have applied it. A node that is not running (dev modes) is skipped; an unknown profile, a running node that rejects a value or does not answer, or neither node running rejects the change with the reason.
+- **Active profile** is published on `/optimus/profile` (`std_msgs/String`, `TRANSIENT_LOCAL`).
 
 ### `/safety/estop_active` Management
 
@@ -142,12 +153,13 @@ When `manage_estop` is `true`, `supervisor_node` subscribes to `/mission/status`
 | `robot_name` | `'optimus'` | Gazebo entity name for reset teleport |
 | `spawn_x`, `spawn_y`, `spawn_z`, `spawn_yaw` | `0.0, 0.0, 0.01, 0.0` | Reset target pose |
 | `estop_rate_hz` | `10.0` | `/safety/estop_active` publish rate [Hz] |
+| `profile` | `'safe'` | Active speed profile; set it to switch live (see [Speed Profiles](#speed-profiles)) |
 
 ---
 
 ## 4. Speed Profile Presets (`config/profiles/`)
 
-`sim_bringup.launch.py` passes `config/profiles/<profile>.yaml` into both `planning.launch.py` and `control.launch.py` (`profile_params_file`). Each YAML uses leading-slash node FQNs (`/behavior_planner_node`, `/motion_controller_node`) so the same files work at launch time and via live `ros2 param load` / `scripts/run.sh` profile switching:
+`sim_bringup.launch.py` passes `config/profiles/<profile>.yaml` into both `planning.launch.py` and `control.launch.py` (`profile_params_file`). Each YAML uses leading-slash node FQNs (`/behavior_planner_node`, `/motion_controller_node`) so the same files work at launch time and for live switching through `supervisor_node` (HUD buttons, `scripts/run.sh` `[p]`; see [Speed Profiles](#speed-profiles)):
 
 | Profile | `/behavior_planner_node` `target_speed` [m/s] | `/motion_controller_node` `v_max` [m/s] | `omega_max` [rad/s] | `a_max` [m/s²] | `alpha_max` [rad/s²] | File |
 |---|---|---|---|---|---|---|

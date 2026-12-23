@@ -83,17 +83,17 @@ Standalone setup script for enabling `sim_backend:=mujoco` on an already-configu
 ## 3. Operator & Visualization Scripts
 
 ### `run.sh`
-Interactive terminal operator console that auto-detects active mode (`sim`, `hardware` or `offline`, from `supervisor_node`'s `sim_mode`, falling back to running processes and topics), task (`1` or `2` from `/mission/status`) and speed profile. Works from another machine on the same `ROS_DOMAIN_ID`.
+Interactive terminal operator console that auto-detects active mode (`sim`, `hardware` or `offline`, from `supervisor_node`'s `sim_mode`, falling back to running processes and topics), task (`1` or `2` from `/mission/status`) and speed profile (`/optimus/profile` from `supervisor_node`). Works from another machine on the same `ROS_DOMAIN_ID`, such as an operator PC set up with `setup_operator_env.sh`.
 
 ```bash
-./scripts/run.sh [TASK] [PROFILE]   # defaults: TASK=auto-detect (fallback 1), PROFILE=safe
+./scripts/run.sh [TASK] [PROFILE]   # defaults: auto-detect, falling back to TASK=1 and PROFILE=safe
 ```
 
 **Keybindings:**
 - `[s]` **Start** — calls `/mission/start` (`std_srvs/srv/Trigger`)
 - `[x]` **Stop** — calls `/mission/stop` (zero velocity; engages software E-stop)
 - `[r]` **Reset / Next Run** — calls `/optimus/reset_run` (or local fallback: `/mission/stop`, `/sim/reset_pose` when running MuJoCo or `gz` `set_pose` for Gazebo, `/set_pose`, `/world_model/reset`, `/eval/reset`, `/mission/reset`)
-- `[p]` **Switch Profile** — loads `src/optimus_bringup/config/profiles/{safe,fast,turbo}.yaml` onto `/behavior_planner_node` and `/motion_controller_node`
+- `[p]` **Switch Profile** — sets `supervisor_node`'s `profile` parameter (`safe`, `fast` or `turbo`); the supervisor applies that profile to `/behavior_planner_node` and `/motion_controller_node` and reports why if it cannot. The same path as the HUD buttons, so both always show the same profile
 - `[v]` **Open RViz2 layout** — picks from `rviz.sh --list` and launches in background (`log/rviz_<layout>.log`)
 - `[i]` **Robot status** — mission state, E-stop, ESP32 link (hardware only), odometry and camera
 - `[d]` **Re-detect mode, task & profile**

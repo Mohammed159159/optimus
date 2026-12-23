@@ -23,13 +23,10 @@
 import glob
 import os
 import subprocess
-import threading
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import List, Tuple
 
 from ament_index_python.packages import get_package_share_directory
 from PyQt5 import QtCore, QtWidgets
-from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
-import yaml
 
 HUD_COLOR_GREEN = '#A3BE8C'
 HUD_COLOR_RED = '#BF616A'
@@ -174,64 +171,3 @@ def launch_rviz_layout(config_path: str, use_sim_time: bool) -> None:
         stderr=subprocess.DEVNULL,
         start_new_session=True,
     )
-
-
-def load_profile_parameters(profile: str) -> Dict[str, List[Parameter]]:
-    """Parse safe/fast/turbo YAML into per-node rcl_interfaces/Parameter lists."""
-    bringup_dir = get_package_share_directory('optimus_bringup')
-    yaml_path = os.path.join(bringup_dir, 'config', 'profiles', f'{profile}.yaml')
-    with open(yaml_path, 'r', encoding='utf-8') as f:
-        data = yaml.safe_load(f) or {}
-    out: Dict[str, List[Parameter]] = {}
-    for node_key, section in data.items():
-        if not isinstance(section, dict):
-            continue
-        ros_params = section.get('ros__parameters', {})
-        params: List[Parameter] = []
-        for pname, pval in ros_params.items():
-            pv = ParameterValue()
-            if isinstance(pval, bool):
-                pv.type = ParameterType.PARAMETER_BOOL
-                pv.bool_value = pval
-            elif isinstance(pval, int):
-                pv.type = ParameterType.PARAMETER_INTEGER
-                pv.integer_value = pval
-            elif isinstance(pval, float):
-                pv.type = ParameterType.PARAMETER_DOUBLE
-                pv.double_value = pval
-            else:
-                pv.type = ParameterType.PARAMETER_STRING
-                pv.string_value = str(pval)
-            params.append(Parameter(name=str(pname), value=pv))
-        fqn = node_key if str(node_key).startswith('/') else f'/{node_key}'
-        out[fqn] = params
-    return out
-
-
-def apply_speed_profile_async(
-    profile: str,
-    on_done: Optional[Callable[[bool, str], None]] = None,
-) -> None:
-    """Load safe/fast/turbo YAML onto planner and controller in a daemon thread."""
-    def _worker() -> None:
-        try:
-            bringup_dir = get_package_share_directory('optimus_bringup')
-            yaml_path = os.path.join(bringup_dir, 'config', 'profiles', f'{profile}.yaml')
-            if not os.path.isfile(yaml_path):
-                if on_done:
-                    on_done(False, f'Missing profile YAML: {yaml_path}')
-                return
-            for node_name in ('/behavior_planner_node', '/motion_controller_node'):
-                subprocess.run(
-                    ['ros2', 'param', 'load', node_name, yaml_path],
-                    capture_output=True,
-                    text=True,
-                    timeout=4.0,
-                )
-            if on_done:
-                on_done(True, profile)
-        except Exception as exc:
-            if on_done:
-                on_done(False, str(exc))
-
-    threading.Thread(target=_worker, daemon=True).start()

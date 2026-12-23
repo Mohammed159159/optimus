@@ -52,7 +52,7 @@ When `sim_mode` is `false`, `supervisor_node` does not publish `/safety/estop_ac
   - `profile:=safe|fast|turbo` (default `safe`): passes `config/profiles/<profile>.yaml` into `planning.launch.py` and `control.launch.py` (`profile_params_file`).
   - `rviz:=true|false` (default `false`): optionally launches `rviz2` with `use_sim_time`.
   - `rviz_config:=<path|filename>` (default `optimus_eval/rviz/e2e_debug.rviz`): overrides the RViz2 layout when `rviz:=true`.
-- **Live profile switching:** Both `behavior_planner_node` (`target_speed`) and `motion_controller_node` (`v_max`, `omega_max`, `a_max`, `alpha_max`) register dynamic parameter callbacks. Profile YAMLs use leading-slash node FQNs (`/behavior_planner_node`, `/motion_controller_node`) so both `launch_ros` and `ros2 param load` / `SetParameters` service calls apply them live without restarting Gazebo.
+- **Live profile switching:** Both `behavior_planner_node` (`target_speed`) and `motion_controller_node` (`v_max`, `omega_max`, `a_max`, `alpha_max`) register dynamic parameter callbacks. Profile YAMLs use leading-slash node FQNs (`/behavior_planner_node`, `/motion_controller_node`) so the same files work at launch time and live. Live switches go through `supervisor_node` (`ros2 param set /supervisor_node profile fast`), which loads the YAML and sends it to both nodes with `SetParameters`, without restarting Gazebo.
 
 ---
 
@@ -65,7 +65,7 @@ Both the HUD (one window, started by `sim_bringup` or `hw_bringup`) and `scripts
 | **Start** | `START` button | `[s]` | Calls `/mission/start` |
 | **Stop** | `STOP` button | `[x]` | Calls `/mission/stop` (engages `/safety/estop_active`) |
 | **Reset** | `RESET` button | `[r]` | Calls `/optimus/reset_run` (standalone fallback if `supervisor_node` is absent) |
-| **Switch Profile** | `SAFE` / `FAST` / `TURBO` | `[p]` | Applies `safe` / `fast` / `turbo` live via `SetParameters` (HUD) or `ros2 param load` (`run.sh`) |
+| **Switch Profile** | `SAFE` / `FAST` / `TURBO` | `[p]` | Applies `safe` / `fast` / `turbo` live: the HUD and `run.sh` both set `supervisor_node`'s `profile` parameter, which applies the preset on the robot and publishes it on `/optimus/profile` |
 | **Open RViz2** | Layout selector + `RVIZ` | `[v]` | Opens any `optimus_eval/rviz/*.rviz` layout with auto-detected `use_sim_time` |
 | **Exit Console** | — | `[q]` / `Ctrl-C` | Exits `run.sh` cleanly while leaving Terminal 1 bringup & Gazebo running |
 

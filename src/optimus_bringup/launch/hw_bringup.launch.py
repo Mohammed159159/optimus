@@ -163,6 +163,7 @@ def _launch_setup(context, *_args, **_kwargs):
             'sim_mode': False,
             'manage_estop': flag('manage_estop'),
             'task': int(task),
+            'profile': profile,
         }],
     )
 

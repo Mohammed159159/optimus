@@ -138,5 +138,5 @@ fi
 cat <<EOF
 [setup_operator_env] Done. Use the same ROS_DOMAIN_ID and RMW_IMPLEMENTATION as the robot.
 Then, in a new terminal (no sourcing needed):
-  ros2 launch optimus_operator operator.launch.py task:=1 profile:=safe
+  ros2 launch optimus_operator operator.launch.py
 EOF

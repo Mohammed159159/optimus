@@ -82,7 +82,7 @@ Wraps `SimulationEvaluatorCore` for Gazebo runs (configured via [`config/evaluat
 |---|---|
 | **START / STOP** | Calls `/mission/start` and `/mission/stop` (`std_srvs/srv/Trigger`) asynchronously |
 | **RESET** | Calls `/optimus/reset_run` (supervisor); if unavailable (standalone `sim.launch.py`), falls back to Gazebo `set_pose` teleport (`gz`) + `/eval/reset` |
-| **SAFE / FAST / TURBO** | Loads `optimus_bringup/config/profiles/<profile>.yaml` via `load_profile_parameters` and applies it live via `SetParameters` on `/behavior_planner_node` and `/motion_controller_node` |
+| **SAFE / FAST / TURBO** | Sets the `profile` parameter of `supervisor_node`, which applies the preset to the planner and controller (see [`optimus_bringup`](../optimus_bringup/README.md#speed-profiles)). The highlighted button follows `/optimus/profile`, so it shows the profile actually in use and snaps back if a switch is rejected. No profile files are needed on the HUD's machine |
 | **RViz Launcher** | Dropdown populated from `share/optimus_eval/rviz/*.rviz` (defaults to `e2e_debug.rviz`) + **RVIZ** button spawning `rviz2` with `use_sim_time:=true` |
 | **Scoreboard & Confetti** | Live timer, personal `BEST`, status pill (`READY` / `RACING` / `FINISHED`), touch/collision counters with `-(touches // 3)` penalty, cm clearances, and finish confetti |
 

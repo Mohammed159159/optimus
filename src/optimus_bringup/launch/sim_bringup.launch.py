@@ -238,6 +238,7 @@ def _launch_setup(context, *_args, **_kwargs):
                 or (dev_mode == 'planning_only' and mock_controller_bool)
             ),
             'task': task_int,
+            'profile': profile,
             'use_sim_time': use_sim_bool,
         }],
     )

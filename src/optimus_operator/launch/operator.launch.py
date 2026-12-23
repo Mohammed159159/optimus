@@ -22,8 +22,9 @@
 Watch and control the robot from an operator PC: arcade HUD and RViz.
 
 Run this on a PC with a screen, on the same network, ROS_DOMAIN_ID and RMW as the
-robot running hw_bringup.launch.py. RViz draws the robot from /robot_description
-and loads the meshes from the local optimus_description package.
+robot running hw_bringup.launch.py. The HUD reads the task and speed profile from
+the robot. RViz draws the robot from /robot_description and loads the meshes from
+the local optimus_description package.
 """
 
 import os
@@ -33,8 +34,6 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
-
-VALID_PROFILES = ('safe', 'fast', 'turbo')
 
 
 def _rviz_config(name):
@@ -59,12 +58,6 @@ def _launch_setup(context, *_args, **_kwargs):
     if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
         raise RuntimeError('No display found: run this launch file on a PC with a screen.')
 
-    profile = value('profile')
-    if profile not in VALID_PROFILES:
-        raise RuntimeError(
-            f"Invalid profile: '{profile}'. Valid options: {', '.join(VALID_PROFILES)}"
-        )
-
     actions = []
     if flag('hud'):
         actions.append(Node(
@@ -72,7 +65,6 @@ def _launch_setup(context, *_args, **_kwargs):
             executable='hw_hud_node',
             name='hw_hud_node',
             output='screen',
-            parameters=[{'task': int(value('task')), 'profile': profile}],
             remappings=[('/wheel_states', value('joint_state_topic'))],
         ))
     if flag('rviz'):
@@ -95,8 +87,6 @@ def generate_launch_description():
         'rviz': ('true', 'Open RViz with the robot model'),
         'rviz_config': (
             'e2e_debug', 'RViz config path, or file name in optimus_eval/rviz'),
-        'task': ('1', 'Competition task shown on the HUD; match the robot'),
-        'profile': ('safe', 'Speed profile shown on the HUD (safe | fast | turbo)'),
         'joint_state_topic': ('/wheel_states', 'JointState topic published by the ESP32'),
     }
     declared = [
