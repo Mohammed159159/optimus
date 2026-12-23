@@ -44,7 +44,7 @@ Prepares an NVIDIA Jetson as the onboard computer for an ESP32 (micro-ROS) and a
 - Builds librealsense there with its USB backend, because Jetson kernels lack the drivers the apt build needs to read the D435i IMU.
 - Skips Gazebo, MuJoCo, RViz and PlotJuggler, which belong on a workstation.
 - Stops rather than removing JetPack packages if apt finds a conflict.
-- Runs [`setup_autosource.sh`](#setup_autosourcesh), so new terminals need no `source` commands.
+- Adds a block to `~/.bashrc` that loads ROS 2, these dependencies and Optimus, so new terminals need no `source` commands. systemd services and `ssh robot 'command'` do not read it.
 - Adds your user to the `dialout` and `video` groups for serial and camera access.
 
 ```bash
@@ -53,18 +53,6 @@ Prepares an NVIDIA Jetson as the onboard computer for an ESP32 (micro-ROS) and a
 ```
 
 Then start the robot with [`hw_bringup.launch.py`](../src/optimus_bringup/README.md#2-hardware-launch-launchhw_bringuplaunchpy).
-
-### `setup_autosource.sh`
-Makes new terminals load everything by themselves. `setup_jetson_env.sh` runs it; run it yourself if you installed the dependencies another way. It finds the workspaces holding the micro-ROS agent and librealsense, then adds one block to `~/.bashrc` that loads ROS 2, those workspaces and Optimus. Run it again if a workspace moves.
-
-```bash
-./scripts/setup_autosource.sh --dry-run                    # Print the block only
-./scripts/setup_autosource.sh                              # Install and verify
-./scripts/setup_autosource.sh ~/microros_ws ~/realsense_ws # Choose the workspaces
-./scripts/setup_autosource.sh --remove                     # Undo
-```
-
-`~/.bashrc` is not read by systemd services or by `ssh robot 'command'`; source the files there yourself.
 
 ### `setup_mujoco_env.sh`
 Standalone setup script for enabling `sim_backend:=mujoco` on an already-configured ROS 2 Jazzy (Ubuntu 24.04 / Python 3.12) machine:

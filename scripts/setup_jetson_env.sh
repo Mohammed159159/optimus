@@ -218,11 +218,29 @@ print(f'[setup_jetson_env] OK: OpenCV {cv2.__version__}, numpy {np.__version__},
 PY
 
 # --- Load everything in new terminals ----------------------------------------
+# One marked block at the end of ~/.bashrc, replaced on every run. Optimus is
+# loaded last so its packages win; files that do not exist yet are skipped.
 if [[ "${EUID}" -eq 0 ]]; then
-  log "Running as root: run ./scripts/setup_autosource.sh as your normal user."
+  log "WARNING: running as root, so ~/.bashrc was not set up. Rerun as your normal user."
 else
-  OPTIMUS_DEPS_WS="${DEPS_WS}" "${REPO_ROOT}/scripts/setup_autosource.sh" \
-    || log "WARNING: ~/.bashrc may not be set up; run ./scripts/setup_autosource.sh by hand."
+  BASHRC="${HOME}/.bashrc"
+  BEGIN="# >>> optimus autosource >>>"
+  END="# <<< optimus autosource <<<"
+  touch "${BASHRC}"
+  if grep -qxF "${BEGIN}" "${BASHRC}" && ! grep -qxF "${END}" "${BASHRC}"; then
+    die "The Optimus block in ${BASHRC} has no end line; delete it by hand and rerun."
+  fi
+  cp "${BASHRC}" "${BASHRC}.optimus.bak"
+  {
+    awk -v b="${BEGIN}" -v e="${END}" '$0==b{skip=1} !skip{print} $0==e{skip=0}' "${BASHRC}.optimus.bak"
+    echo "${BEGIN}"
+    for setup in /opt/ros/jazzy/setup.bash "${DEPS_WS}/install/local_setup.bash" \
+        "${REPO_ROOT}/install/local_setup.bash"; do
+      printf '[ -f %q ] && source %q\n' "${setup}" "${setup}"
+    done
+    echo "${END}"
+  } > "${BASHRC}"
+  log "New terminals now load ROS 2, ${DEPS_WS} and Optimus (${BASHRC})."
 fi
 
 cat <<EOF
