@@ -14,7 +14,9 @@ WS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 SRC_RVIZ_DIR="${WS_DIR}/src/optimus_eval/rviz"
 
 set +u
-source /opt/ros/jazzy/setup.bash
+ROS_SETUP="/opt/ros/${ROS_DISTRO:-jazzy}/setup.bash"
+[[ -f "${ROS_SETUP}" ]] || ROS_SETUP="$(ls /opt/ros/*/setup.bash 2>/dev/null | head -1)"
+source "${ROS_SETUP}"
 if [[ -f "${WS_DIR}/install/setup.bash" ]]; then
   source "${WS_DIR}/install/setup.bash"
 fi

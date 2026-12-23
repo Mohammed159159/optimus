@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Interactive mission, profile, and RViz operator console for Optimus AMR.
 # Works identically across Gazebo simulation and physical hardware by auto-detecting
-# the active mode (/clock / Gazebo) and task (/mission/status), delegating resets
+# the active mode (supervisor_node sim_mode, then /clock / processes) and task (/mission/status), delegating resets
 # to /optimus/reset_run (supervisor_node), and switching speed profiles live.
 set -euo pipefail
 
@@ -10,7 +10,9 @@ WS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 PROFILE_DIR="${WS_DIR}/src/optimus_bringup/config/profiles"
 
 set +u
-source /opt/ros/jazzy/setup.bash
+ROS_SETUP="/opt/ros/${ROS_DISTRO:-jazzy}/setup.bash"
+[[ -f "${ROS_SETUP}" ]] || ROS_SETUP="$(ls /opt/ros/*/setup.bash 2>/dev/null | head -1)"
+source "${ROS_SETUP}"
 if [[ -f "${WS_DIR}/install/setup.bash" ]]; then
   source "${WS_DIR}/install/setup.bash"
 fi
@@ -21,6 +23,11 @@ PROFILE="${2:-safe}"
 MODE="unknown"
 
 detect_mode() {
+  # supervisor_node knows for certain, and also answers from another machine.
+  case "$(timeout 4 ros2 param get /supervisor_node sim_mode 2>/dev/null || true)" in
+    *True*) MODE="sim"; return ;;
+    *False*) MODE="hardware"; return ;;
+  esac
   if pgrep -f "gz sim|mujoco_sim_node" >/dev/null 2>&1; then
     MODE="sim"
     return
@@ -56,9 +63,74 @@ detect_task() {
   fi
 }
 
+detect_profile() {
+  local speed name
+  speed="$(timeout 4 ros2 param get /behavior_planner_node target_speed 2>/dev/null \
+    | awk '/value is:/ {print $NF}' || true)"
+  [[ -n "${speed}" ]] || return 0
+  for name in safe fast turbo; do
+    if awk -v s="${speed}" '$1 == "target_speed:" && $2 + 0 == s + 0 {found = 1}
+        END {exit !found}' "${PROFILE_DIR}/${name}.yaml"; then
+      PROFILE="${name}"
+      return 0
+    fi
+  done
+  PROFILE="custom (${speed} m/s)"
+}
+
 refresh_state() {
   detect_mode
   detect_task
+  detect_profile
+}
+
+# Print "OK" or "LOST" depending on whether a message arrives within 4 s.
+probe() {
+  if timeout 4 ros2 topic echo --once "$1" "$2" --qos-reliability best_effort \
+      >/dev/null 2>&1; then
+    echo "OK"
+  else
+    echo "LOST"
+  fi
+}
+
+do_info() {
+  echo "[run.sh] Checking robot (about 4 s)..."
+  local tmp state
+  tmp="$(mktemp -d)"
+  timeout 4 ros2 topic echo --once /mission/status optimus_interfaces/msg/MissionStatus \
+    --qos-reliability reliable --qos-durability transient_local \
+    >"${tmp}/mission" 2>/dev/null &
+  timeout 4 ros2 topic echo --once /safety/estop_active std_msgs/msg/Bool \
+    >"${tmp}/estop" 2>/dev/null &
+  probe /odometry/filtered nav_msgs/msg/Odometry >"${tmp}/odom" &
+  probe /camera/camera_info sensor_msgs/msg/CameraInfo >"${tmp}/camera" &
+  if [[ "${MODE}" == "hardware" ]]; then
+    probe /wheel_states sensor_msgs/msg/JointState >"${tmp}/mcu" &
+  fi
+  wait || true
+  local names=(IDLE READY STOPPED ERROR FOLLOW_RIGHT SWITCH_LEFT FOLLOW_LEFT SWITCH_RIGHT FINISH)
+  state="$(awk '/^state:/ {print $2}' "${tmp}/mission")"
+  if [[ -n "${state}" ]]; then
+    echo "  Mission : ${names[${state}]:-${state}} - $(sed -n 's/^status_message: //p' "${tmp}/mission")"
+  else
+    echo "  Mission : OFFLINE (planner not running; Start and Stop have no effect)"
+  fi
+  case "$(cat "${tmp}/estop")" in
+    *true*) echo "  E-stop  : LOCKED" ;;
+    *false*) echo "  E-stop  : CLEAR" ;;
+    *) echo "  E-stop  : NO SIGNAL (twist_mux treats this as locked)" ;;
+  esac
+  if [[ -f "${tmp}/mcu" ]]; then echo "  ESP32   : $(cat "${tmp}/mcu")"; fi
+  echo "  Odometry: $(cat "${tmp}/odom")"
+  echo "  Camera  : $(cat "${tmp}/camera")"
+  rm -rf "${tmp}"
+}
+
+place_robot_hint() {
+  if [[ "${MODE}" == "hardware" ]]; then
+    echo "[run.sh] Put the robot back at the start line BEFORE pressing [r]."
+  fi
 }
 
 call_trigger() {
@@ -74,6 +146,7 @@ do_start() {
 do_stop() {
   echo "[run.sh] Stopping robot immediately (/mission/stop)..."
   ros2 service call /mission/stop std_srvs/srv/Trigger "{}" || true
+  place_robot_hint
 }
 
 do_reset() {
@@ -161,7 +234,7 @@ do_rviz() {
 
 do_quit() {
   echo ""
-  echo "[run.sh] Exiting operator console (bringup & Gazebo left running)."
+  echo "[run.sh] Exiting operator console (bringup left running)."
   exit 0
 }
 
@@ -171,12 +244,13 @@ print_menu() {
   echo " Optimus Operator Console | Mode: ${MODE} | Task: ${TASK} | Profile: ${PROFILE}"
   echo "================================================================"
   echo "  [s] Start (/mission/start)"
-  echo "  [x] Stop  (/mission/stop — zero vel, engages E-stop in sim)"
+  echo "  [x] Stop  (/mission/stop — zero vel, engages software E-stop)"
   echo "  [r] Reset / Next Run (/optimus/reset_run)"
   echo "  [p] Switch Profile (safe / fast / turbo — live param load)"
   echo "  [v] Open RViz2 layout (from optimus_eval/rviz/)"
-  echo "  [d] Re-detect mode & task"
-  echo "  [q] Quit console (keeps bringup & Gazebo running)"
+  echo "  [i] Robot status (mission, E-stop, ESP32, odometry, camera)"
+  echo "  [d] Re-detect mode, task & profile"
+  echo "  [q] Quit console (keeps bringup running)"
   echo "----------------------------------------------------------------"
 }
 
@@ -192,6 +266,7 @@ while true; do
     r|R) do_reset ;;
     p|P) do_profile; print_menu ;;
     v|V) do_rviz; print_menu ;;
+    i|I) do_info ;;
     d|D) refresh_state; print_menu ;;
     q|Q) do_quit ;;
     *) ;;

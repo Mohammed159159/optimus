@@ -36,7 +36,7 @@ Verify Ubuntu 24.04 / ROS 2 Jazzy compatibility **before** buying the compute bo
   - Synchronize robot and laptop clocks with **`chrony`** (`makestep` at boot only) if comparing cross-machine `header.stamp` values.
 
 ### 1.6 Milestone 2 Hardware HUD (`hw_hud_node` & `hw_evaluator_node` in `optimus_eval`)
-- **Separate from simulation `sim_hud_node`:** `sim_hud_node` and `sim_evaluator_node` rely on `/ground_truth/odom` and Gazebo's `/world/*/set_pose` teleport service, neither of which exists on the physical vehicle.
+- **Shared window, separate data:** `hw_hud_node` reuses the `sim_hud_node` window and mission controls with hardware data sources. `sim_hud_node` and `sim_evaluator_node` rely on `/ground_truth/odom` and Gazebo's `/world/*/set_pose` teleport service, neither of which exists on the physical vehicle.
 - **Shared core in `optimus_eval`:**
   - `hw_evaluator_node` reuses `optimus_eval.evaluator` alongside `/odometry/filtered`, `/environment/state`, and `/mission/status` to measure **run timing, peak speed/accel profiles, and estimated tracking error** (never true physical tape touches).
   - `hw_hud_node` shares `optimus_eval.hud_base` widgets/theming, subscribes to `/mission/status` (`optimus_interfaces/MissionStatus`) for live FSM state, elapsed run time, and `progress_s`, and displays **hardware-specific health telemetry** from `optimus_hardware`: **MCU watchdog heartbeat/timeout status**, **battery voltage** (3S LiPo sag monitor), and **physical/software E-stop state**.

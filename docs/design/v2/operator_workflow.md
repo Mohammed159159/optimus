@@ -56,20 +56,20 @@ When `sim_mode` is `false`, `supervisor_node` does not publish `/safety/estop_ac
 
 ---
 
-## 4. Operator Console (`scripts/run.sh`) & PyQt5 HUD (`sim_hud_node`)
+## 4. Operator Console (`scripts/run.sh`) & PyQt5 HUD (`sim_hud_node` / `hw_hud_node`)
 
-Both `sim_hud_node` and `scripts/run.sh` expose the same core operator actions:
+Both the HUD (one window, started by `sim_bringup` or `hw_bringup`) and `scripts/run.sh` expose the same core operator actions:
 
-| Action | HUD (`sim_hud_node`) | CLI (`scripts/run.sh`) | Behavior |
+| Action | HUD | CLI (`scripts/run.sh`) | Behavior |
 |---|---|---|---|
 | **Start** | `START` button | `[s]` | Calls `/mission/start` |
-| **Stop** | `STOP` button | `[x]` | Calls `/mission/stop` (engages `/safety/estop_active` in sim) |
+| **Stop** | `STOP` button | `[x]` | Calls `/mission/stop` (engages `/safety/estop_active`) |
 | **Reset** | `RESET` button | `[r]` | Calls `/optimus/reset_run` (standalone fallback if `supervisor_node` is absent) |
 | **Switch Profile** | `SAFE` / `FAST` / `TURBO` | `[p]` | Applies `safe` / `fast` / `turbo` live via `SetParameters` (HUD) or `ros2 param load` (`run.sh`) |
 | **Open RViz2** | Layout selector + `RVIZ` | `[v]` | Opens any `optimus_eval/rviz/*.rviz` layout with auto-detected `use_sim_time` |
 | **Exit Console** | — | `[q]` / `Ctrl-C` | Exits `run.sh` cleanly while leaving Terminal 1 bringup & Gazebo running |
 
-`scripts/run.sh` auto-detects simulation vs. hardware mode (Gazebo process / `/clock` publisher) and active `task_mode` from `/mission/status`. Runtime task switching (`1` ↔ `2`) from the HUD / `run.sh` is tracked as a future TODO in [`docs/progress/README.md`](../../progress/README.md).
+`scripts/run.sh` auto-detects simulation vs. hardware mode (`supervisor_node` `sim_mode`, then processes / `/clock`) and active `task_mode` from `/mission/status`. Runtime task switching (`1` ↔ `2`) from the HUD / `run.sh` is tracked as a future TODO in [`docs/progress/README.md`](../../progress/README.md).
 
 ---
 

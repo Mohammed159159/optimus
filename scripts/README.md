@@ -69,7 +69,7 @@ Standalone setup script for enabling `sim_backend:=mujoco` on an already-configu
 ## 3. Operator & Visualization Scripts
 
 ### `run.sh`
-Interactive terminal operator console that auto-detects active mode (`sim` via Gazebo/`mujoco_sim_node`/`/clock`, `hardware` via `hw_bringup.launch.py`/`/mission/status`, or `offline`) and task (`1` or `2` from `/mission/status`).
+Interactive terminal operator console that auto-detects active mode (`sim`, `hardware` or `offline`, from `supervisor_node`'s `sim_mode`, falling back to running processes and topics), task (`1` or `2` from `/mission/status`) and speed profile. Works from another machine on the same `ROS_DOMAIN_ID`.
 
 ```bash
 ./scripts/run.sh [TASK] [PROFILE]   # defaults: TASK=auto-detect (fallback 1), PROFILE=safe
@@ -77,12 +77,13 @@ Interactive terminal operator console that auto-detects active mode (`sim` via G
 
 **Keybindings:**
 - `[s]` **Start** — calls `/mission/start` (`std_srvs/srv/Trigger`)
-- `[x]` **Stop** — calls `/mission/stop` (zero velocity; engages E-stop in sim)
+- `[x]` **Stop** — calls `/mission/stop` (zero velocity; engages software E-stop)
 - `[r]` **Reset / Next Run** — calls `/optimus/reset_run` (or local fallback: `/mission/stop`, `/sim/reset_pose` when running MuJoCo or `gz` `set_pose` for Gazebo, `/set_pose`, `/world_model/reset`, `/eval/reset`, `/mission/reset`)
 - `[p]` **Switch Profile** — loads `src/optimus_bringup/config/profiles/{safe,fast,turbo}.yaml` onto `/behavior_planner_node` and `/motion_controller_node`
 - `[v]` **Open RViz2 layout** — picks from `rviz.sh --list` and launches in background (`log/rviz_<layout>.log`)
-- `[d]` **Re-detect mode & task**
-- `[q]` **Quit console** (leaves bringup and Gazebo running)
+- `[i]` **Robot status** — mission state, E-stop, ESP32 link (hardware only), odometry and camera
+- `[d]` **Re-detect mode, task & profile**
+- `[q]` **Quit console** (leaves bringup running)
 
 ### `rviz.sh`
 Launches any `.rviz` layout from `src/optimus_eval/rviz/` (or installed `optimus_eval` share dir) and automatically sets `use_sim_time:=true` when Gazebo or `/clock` is active, or `false` otherwise. See [`src/optimus_eval/rviz/README.md`](../src/optimus_eval/rviz/README.md) for layout descriptions.

@@ -19,7 +19,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 
-"""PyQt5 always-on-top arcade scoreboard HUD for Optimus Gazebo simulation."""
+"""PyQt5 always-on-top arcade scoreboard HUD, shared by simulation and hardware."""
 
 import math
 import random
@@ -29,13 +29,14 @@ import subprocess
 import sys
 import threading
 import time
-from typing import Optional
+from typing import List, Optional, Tuple
 
 from optimus_eval.hud_base import (
     add_metric_row,
     apply_status_pill,
     HUD_COLOR_GREEN,
     HUD_COLOR_RED,
+    HUD_COLOR_YELLOW,
     HUD_STYLESHEET,
     launch_rviz_layout,
     list_rviz_layouts,
@@ -52,13 +53,27 @@ from std_srvs.srv import Trigger
 
 
 class SimHudNode(Node):
-    """ROS 2 subscriber & reset client backing the PyQt5 arcade scoreboard."""
+    """
+    ROS 2 subscriber & reset client backing the PyQt5 arcade scoreboard.
 
-    def __init__(self) -> None:
-        """Initialize HUD parameters, evaluation subscriptions, and reset client."""
-        super().__init__('sim_hud_node')
+    HwHudNode overrides the data sources and metric rows for the physical robot.
+    """
+
+    HARDWARE = False
+    METRIC_LABELS: Tuple[str, ...] = (
+        'Outer Tape Touches',
+        'Center Tape Crosses',
+        'Obstacle Collisions',
+        'Tape Clearance',
+        'Obstacle Clearance',
+    )
+
+    def __init__(self, node_name: str = 'sim_hud_node') -> None:
+        """Initialize HUD parameters, data subscriptions, and mission clients."""
+        super().__init__(node_name)
 
         self.declare_parameter('task', 1)
+        self.declare_parameter('profile', 'safe')
         self.declare_parameter('robot_name', 'optimus')
         self.declare_parameter('spawn_x', 0.0)
         self.declare_parameter('spawn_y', 0.0)
@@ -66,6 +81,7 @@ class SimHudNode(Node):
         self.declare_parameter('spawn_yaw', 0.0)
 
         self.task = int(self.get_parameter('task').value)
+        self.profile = str(self.get_parameter('profile').value)
         self.robot_name = str(self.get_parameter('robot_name').value)
         self.spawn_x = float(self.get_parameter('spawn_x').value)
         self.spawn_y = float(self.get_parameter('spawn_y').value)
@@ -82,6 +98,24 @@ class SimHudNode(Node):
         self.min_obstacle_clearance: Optional[float] = None
         self._resetting = False
 
+        self._create_data_subscriptions()
+
+        self._reset_client = self.create_client(Trigger, '/eval/reset')
+        self._supervisor_reset_client = self.create_client(Trigger, '/optimus/reset_run')
+        self._sim_reset_client = self.create_client(Trigger, '/sim/reset_pose')
+        self._start_client = self.create_client(Trigger, '/mission/start')
+        self._stop_client = self.create_client(Trigger, '/mission/stop')
+        self._param_clients = {
+            '/behavior_planner_node': self.create_client(
+                SetParameters, '/behavior_planner_node/set_parameters'
+            ),
+            '/motion_controller_node': self.create_client(
+                SetParameters, '/motion_controller_node/set_parameters'
+            ),
+        }
+
+    def _create_data_subscriptions(self) -> None:
+        """Subscribe to the ground-truth evaluator scores."""
         qos = QoSProfile(
             reliability=ReliabilityPolicy.RELIABLE,
             history=HistoryPolicy.KEEP_LAST,
@@ -97,19 +131,37 @@ class SimHudNode(Node):
             Float64, '/eval/min_obstacle_clearance', self._obs_clr_cb, qos
         )
 
-        self._reset_client = self.create_client(Trigger, '/eval/reset')
-        self._supervisor_reset_client = self.create_client(Trigger, '/optimus/reset_run')
-        self._sim_reset_client = self.create_client(Trigger, '/sim/reset_pose')
-        self._start_client = self.create_client(Trigger, '/mission/start')
-        self._stop_client = self.create_client(Trigger, '/mission/stop')
-        self._param_clients = {
-            '/behavior_planner_node': self.create_client(
-                SetParameters, '/behavior_planner_node/set_parameters'
-            ),
-            '/motion_controller_node': self.create_client(
-                SetParameters, '/motion_controller_node/set_parameters'
-            ),
-        }
+    def status(self) -> Tuple[str, str]:
+        """Return the status pill text and tone."""
+        if self.finished:
+            return 'FINISHED', 'ok'
+        if self.elapsed_time_s > 0.0:
+            return 'RACING', 'active'
+        return 'READY', 'idle'
+
+    def message(self) -> str:
+        """Return the operator hint line (empty hides it)."""
+        return ''
+
+    def metrics(self) -> List[Tuple[str, str]]:
+        """Return (text, color) for each METRIC_LABELS row; empty color keeps the default."""
+        def count(value: int) -> str:
+            return HUD_COLOR_RED if value > 0 else HUD_COLOR_GREEN
+
+        def clearance(value: Optional[float]) -> str:
+            if value is None or not math.isfinite(value):
+                return '-- cm'
+            return f'{value * 100.0:+.1f} cm'
+
+        two_lane = self.task == 2
+        return [
+            (f'{self.tape_touches} (-{self.tape_touches // 3})', count(self.tape_touches)),
+            (str(self.center_tape_touches) if two_lane else 'N/A', ''),
+            (str(self.obstacle_collisions), count(self.obstacle_collisions))
+            if two_lane else ('N/A', ''),
+            (clearance(self.min_tape_clearance), ''),
+            (clearance(self.min_obstacle_clearance) if two_lane else 'N/A', ''),
+        ]
 
     def trigger_start(self) -> None:
         """Call /mission/start asynchronously."""
@@ -174,7 +226,7 @@ class SimHudNode(Node):
             self.min_obstacle_clearance = float(msg.data)
 
     def trigger_reset(self) -> None:
-        """Teleport Optimus to start first, then reset evaluator counters."""
+        """Clear the scoreboard and run the shared reset sequence."""
         self._resetting = True
         self.elapsed_time_s = 0.0
         self.tape_touches = 0
@@ -326,22 +378,23 @@ class ArcadeHudWindow(QtWidgets.QWidget):
 
         root.addWidget(make_divider())
 
-        # Score grid
+        # Metric grid
         grid = QtWidgets.QGridLayout()
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(5)
 
-        self._tape_val = add_metric_row(grid, 0, 'Outer Tape Touches')
-        self._center_val = add_metric_row(grid, 1, 'Center Tape Crosses')
-        self._obs_val = add_metric_row(grid, 2, 'Obstacle Collisions')
-        self._tape_clr_val = add_metric_row(grid, 3, 'Tape Clearance')
-        self._obs_clr_val = add_metric_row(grid, 4, 'Obstacle Clearance')
+        self._metric_vals = [
+            add_metric_row(grid, row, label)
+            for row, label in enumerate(self._node.METRIC_LABELS)
+        ]
         root.addLayout(grid)
 
-        if self._node.task == 1:
-            self._center_val.setText('N/A')
-            self._obs_val.setText('N/A')
-            self._obs_clr_val.setText('N/A')
+        self._message_lbl = QtWidgets.QLabel('')
+        self._message_lbl.setWordWrap(True)
+        self._message_lbl.setMinimumHeight(48)
+        self._message_lbl.setStyleSheet(f'color: {HUD_COLOR_YELLOW}; font-size: 11px;')
+        self._message_lbl.setVisible(self._node.HARDWARE)
+        root.addWidget(self._message_lbl)
 
         # Mission controls: Start / Stop / Reset
         ctrl_row = QtWidgets.QHBoxLayout()
@@ -366,7 +419,7 @@ class ArcadeHudWindow(QtWidgets.QWidget):
         root.addLayout(ctrl_row)
 
         # Speed profile toggles: safe / fast / turbo
-        self._active_profile = 'safe'
+        self._active_profile = self._node.profile
         self._profile_btns = {}
         prof_row = QtWidgets.QHBoxLayout()
         prof_row.setSpacing(6)
@@ -426,10 +479,10 @@ class ArcadeHudWindow(QtWidgets.QWidget):
         self._node.trigger_profile(profile)
 
     def _on_rviz_clicked(self) -> None:
-        """Open the selected RViz2 layout with use_sim_time:=true."""
+        """Open the selected RViz2 layout on the clock the stack is using."""
         path = self._rviz_combo.currentData()
         if path:
-            launch_rviz_layout(str(path), use_sim_time=True)
+            launch_rviz_layout(str(path), use_sim_time=not self._node.HARDWARE)
 
     def _on_reset_clicked(self) -> None:
         """Handle Reset button click."""
@@ -500,42 +553,19 @@ class ArcadeHudWindow(QtWidgets.QWidget):
         painter.end()
 
     def _refresh_labels(self) -> None:
-        """Update scoreboard widgets from latest evaluator state."""
+        """Update scoreboard widgets from the latest node state."""
         n = self._node
+        self._title_lbl.setText(f'OPTIMUS · TASK {n.task}')
         self._timer_lbl.setText(f'{n.elapsed_time_s:05.2f} s')
 
         if n.best_time_s is not None:
             self._best_lbl.setText(f'BEST: {n.best_time_s:05.2f} s')
 
-        if n.finished:
-            apply_status_pill(self._status_lbl, 'FINISHED', 'ok')
-        elif n.elapsed_time_s > 0.0:
-            apply_status_pill(self._status_lbl, 'RACING', 'active')
-        else:
-            apply_status_pill(self._status_lbl, 'READY', 'idle')
-
-        penalty = n.tape_touches // 3
-        self._tape_val.setText(f'{n.tape_touches} (-{penalty})')
-        tape_color = HUD_COLOR_RED if n.tape_touches > 0 else HUD_COLOR_GREEN
-        self._tape_val.setStyleSheet(f'color: {tape_color};')
-
-        if n.min_tape_clearance is not None and math.isfinite(n.min_tape_clearance):
-            self._tape_clr_val.setText(f'{n.min_tape_clearance * 100.0:+.1f} cm')
-        else:
-            self._tape_clr_val.setText('-- cm')
-
-        if n.task == 2:
-            self._center_val.setText(str(n.center_tape_touches))
-            self._obs_val.setText(str(n.obstacle_collisions))
-            obs_color = HUD_COLOR_RED if n.obstacle_collisions > 0 else HUD_COLOR_GREEN
-            self._obs_val.setStyleSheet(f'color: {obs_color};')
-            if (
-                n.min_obstacle_clearance is not None
-                and math.isfinite(n.min_obstacle_clearance)
-            ):
-                self._obs_clr_val.setText(f'{n.min_obstacle_clearance * 100.0:+.1f} cm')
-            else:
-                self._obs_clr_val.setText('-- cm')
+        apply_status_pill(self._status_lbl, *n.status())
+        for label, (text, color) in zip(self._metric_vals, n.metrics()):
+            label.setText(text)
+            label.setStyleSheet(f'color: {color};' if color else '')
+        self._message_lbl.setText(n.message())
 
     def mousePressEvent(self, event: QtGui.QMouseEvent) -> None:
         """Allow dragging the frameless HUD anywhere on screen."""
@@ -555,13 +585,13 @@ class ArcadeHudWindow(QtWidgets.QWidget):
         super().mouseReleaseEvent(event)
 
 
-def main(args=None) -> None:
-    """Run sim_hud_node."""
+def run_hud(node_class, args=None) -> None:
+    """Run the arcade window on top of the given HUD node."""
     rclpy.init(args=args)
     app = QtWidgets.QApplication(sys.argv)
     signal.signal(signal.SIGINT, lambda *_: app.quit())
 
-    node = SimHudNode()
+    node = node_class()
     window = ArcadeHudWindow(node)
     window.show()
 
@@ -571,6 +601,11 @@ def main(args=None) -> None:
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()
+
+
+def main(args=None) -> None:
+    """Run sim_hud_node."""
+    run_hud(SimHudNode, args)
 
 
 if __name__ == '__main__':
