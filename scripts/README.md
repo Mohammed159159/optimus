@@ -16,6 +16,7 @@ See [`docs/system.md`](../docs/system.md) and the v2 design specs:
 | [`setup_jazzy_env.sh`](./setup_jazzy_env.sh) | Install ROS 2 Jazzy apt packages & `rosdep` dependencies (optional `--mujoco`) | Fresh machine / container setup before `colcon build` |
 | [`setup_mujoco_env.sh`](./setup_mujoco_env.sh) | Install OpenGL libs + user-site `mujoco>=3.2,<4.0` and verify offscreen rendering | Standalone MuJoCo setup on an existing ROS 2 Jazzy machine |
 | [`setup_jetson_env.sh`](./setup_jetson_env.sh) | Install ROS 2 Jazzy, runtime & build dependencies on a Jetson (no simulators or desktop tools) | Preparing the onboard computer before `colcon build` |
+| [`setup_operator_env.sh`](./setup_operator_env.sh) | Build only what an operator PC needs (HUD and RViz) on ROS 2 Humble or Jazzy | Preparing a laptop to watch and control the robot |
 | [`run.sh`](./run.sh) | Interactive operator console (`start`, `stop`, `reset`, `profile`, `rviz`) | Driving Task 1/2 runs in simulation (Gazebo or MuJoCo) or on hardware |
 | [`rviz.sh`](./rviz.sh) | Launch an `optimus_eval/rviz/*.rviz` layout with auto `use_sim_time` | Inspecting simulation or hardware topics in RViz2 |
 | [`run_l3_estimation.sh`](./run_l3_estimation.sh) | One-command Estimation L3 bench (`ekf_rl` / `wheel_only`) | Testing or CI-verifying `optimus_estimation` |
@@ -53,6 +54,18 @@ Prepares an NVIDIA Jetson as the onboard computer for an ESP32 (micro-ROS) and a
 ```
 
 Then start the robot with [`hw_bringup.launch.py`](../src/optimus_bringup/README.md#2-hardware-launch-launchhw_bringuplaunchpy).
+
+### `setup_operator_env.sh`
+Prepares an operator PC to watch and control the robot with [`optimus_operator`](../src/optimus_operator/README.md) (arcade HUD and RViz with the robot model). ROS 2 Humble or Jazzy must already be installed.
+
+- Installs PyQt5, PyYAML, colcon, RViz and xacro for the installed distribution (`ROS_DISTRO` if set, otherwise Jazzy, then Humble, from `/opt/ros`).
+- Builds only `optimus_operator` and what it needs (`colcon build --packages-up-to optimus_operator`): `optimus_interfaces`, `optimus_eval` and `optimus_description`. Nothing that needs Jazzy, Gazebo or the robot hardware.
+- Adds the same `~/.bashrc` block as `setup_jetson_env.sh`, loading ROS 2 and the workspace. `--domain-id N` also sets `ROS_DOMAIN_ID` there; use the robot's value.
+
+```bash
+./scripts/setup_operator_env.sh --dry-run        # Print the commands
+./scripts/setup_operator_env.sh --domain-id 7    # Install, build, set ROS_DOMAIN_ID=7
+```
 
 ### `setup_mujoco_env.sh`
 Standalone setup script for enabling `sim_backend:=mujoco` on an already-configured ROS 2 Jazzy (Ubuntu 24.04 / Python 3.12) machine:

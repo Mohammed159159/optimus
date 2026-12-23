@@ -123,6 +123,7 @@ See the full verification ladder in [`simulation_and_workspace.md`](docs/design/
   - [`optimus_planning`](src/optimus_planning/README.md) (9-state `MissionFSM` + trajectory generators)
   - [`optimus_control`](src/optimus_control/README.md) (C++17 `motion_controller_node`, `TrackerBase`, `PIDTracker`, `PurePursuitTracker`, `VelocitySmoother`)
   - [`optimus_bringup`](src/optimus_bringup/README.md) (`sim_bringup.launch.py`, `supervisor_node`, & `safe`/`fast`/`turbo` presets)
+  - [`optimus_operator`](src/optimus_operator/README.md) (`operator.launch.py`: arcade HUD and RViz on an operator PC; builds on Humble or Jazzy)
 - **[`scripts/`](scripts/README.md)** — Host setup (`setup_jazzy_env.sh`, `setup_mujoco_env.sh`), Jetson dependencies (`setup_jetson_env.sh`), mission console (`run.sh`), RViz2 launcher (`rviz.sh`), L3 verifiers (`run_l3_*.sh`), and MCAP bag tools (`record_bag.sh`, `replay_bag.sh`).
 - **`docs/`** — [`system.md`](docs/system.md), course specification PDF, [`progress/README.md`](docs/progress/README.md), [`agentic_toolkit.md`](docs/agentic_toolkit.md), and [`design/v2/`](docs/design/v2/README.md).
 

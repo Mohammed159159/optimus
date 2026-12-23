@@ -90,7 +90,6 @@ ros2 launch optimus_bringup hw_bringup.launch.py task:=1 profile:=safe serial_po
 | Argument | Default | Description |
 |---|---|---|
 | `autonomy` | `true` | `false` skips perception, planning and control |
-| `enable_hud` | `true` | Open the arcade HUD (`hw_hud_node`); skipped when there is no display, e.g. over SSH |
 | `serial_port`, `serial_baud` | `/dev/ttyUSB0`, `115200` | micro-ROS agent connection |
 | `wheel_radius`, `wheel_separation` | `0.0418`, `0.273` | From the CAD; check on the robot [m] |
 | `max_wheel_speed` | `24.0` | Firmware wheel speed limit [rad/s], about `1.0 m/s` with the default radius |
@@ -98,6 +97,10 @@ ros2 launch optimus_bringup hw_bringup.launch.py task:=1 profile:=safe serial_po
 | `manage_estop` | `true` | Set `false` if the ESP32 publishes `/safety/estop_active`; one of them must, or `twist_mux` stays locked |
 
 Run with `--show-args` for the full list.
+
+### Operator PC
+
+`hw_bringup.launch.py` starts the robot stack only. Watch and control the run (arcade HUD and RViz) from an operator PC with [`optimus_operator`](../optimus_operator/README.md).
 
 ---
 

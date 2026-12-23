@@ -18,7 +18,12 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 
-"""Bring up Optimus on the robot: ESP32 (micro-ROS), RealSense D435i and autonomy."""
+"""
+Bring up Optimus on the robot: ESP32 (micro-ROS), RealSense D435i and autonomy.
+
+This starts the robot stack only. Display the HUD on an operator PC with
+hw_hud.launch.py.
+"""
 
 import os
 
@@ -28,7 +33,6 @@ from launch.actions import (
     DeclareLaunchArgument,
     GroupAction,
     IncludeLaunchDescription,
-    LogInfo,
     OpaqueFunction,
 )
 from launch.launch_description_sources import PythonLaunchDescriptionSource
@@ -176,20 +180,6 @@ def _launch_setup(context, *_args, **_kwargs):
         supervisor,
         estimation,
     ]
-    if flag('enable_hud'):
-        if os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'):
-            actions.append(Node(
-                package='optimus_eval',
-                executable='hw_hud_node',
-                name='hw_hud_node',
-                output='screen',
-                parameters=[{'task': int(task), 'profile': profile}],
-                remappings=[('/wheel_states', value('joint_state_topic'))],
-            ))
-        else:
-            actions.append(LogInfo(msg=(
-                'No display: HUD skipped. On a laptop with the same ROS_DOMAIN_ID, run '
-                "'ros2 run optimus_eval hw_hud_node'.")))
     if flag('autonomy'):
         actions += [
             _include('optimus_perception', 'perception.launch.py', {
@@ -217,7 +207,6 @@ def generate_launch_description():
         'task': ('1', 'Competition task (1 = single lane, 2 = two-lane obstacles)'),
         'profile': ('safe', 'Speed profile preset (safe | fast | turbo)'),
         'autonomy': ('true', 'Also run perception, planning and control (false = sensors only)'),
-        'enable_hud': ('true', 'Open the arcade HUD (skipped when there is no display)'),
         'serial_port': ('/dev/ttyUSB0', 'ESP32 serial device'),
         'serial_baud': ('115200', 'ESP32 baud rate; must match the firmware'),
         'joint_state_topic': ('/wheel_states', 'JointState topic published by the ESP32'),

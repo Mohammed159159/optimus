@@ -99,7 +99,7 @@ Physical hardware has no `/ground_truth/odom`, so Milestone 2 separates hardware
   - The same window and controls as `sim_hud_node`: `HwHudNode` subclasses `SimHudNode` and replaces only the data sources and metric rows. Change the shared window in `sim_hud_node.py`.
   - Shows mission state, planner message, timer, progress, speed, ESP32 link (`/wheel_states`), camera (`/camera/camera_info`), and E-stop lock. Tape touches and collisions are not scored, since there is no ground truth.
   - RESET only calls `/optimus/reset_run`. Put the robot back at the start line first.
-  - Started by `hw_bringup.launch.py`; from a laptop on the same `ROS_DOMAIN_ID`, use `ros2 run optimus_eval hw_hud_node`.
+  - Runs on an operator PC on the same `ROS_DOMAIN_ID` as the robot, started by [`optimus_operator`](../optimus_operator/README.md): `ros2 launch optimus_operator operator.launch.py`.
   - *TODO(milestone2):* battery voltage, once the firmware publishes it.
 
 ---
